@@ -95,6 +95,8 @@ export const App: React.FC = () => {
   const [sessionDownloadedBytes, setSessionDownloadedBytes] = useState<number>(0);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(() => new Set());
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
   const initialTasksLoadedRef = useRef(false);
   const grabSeqRef = useRef(0);
@@ -571,6 +573,27 @@ export const App: React.FC = () => {
     return tasks.filter((tk) => tk.status === 'downloading').length;
   }, [tasks]);
 
+  const completedCount = useMemo(() => {
+    return tasks.filter((tk) => tk.status === 'completed').length;
+  }, [tasks]);
+
+  useEffect(() => {
+    setSelectedTaskIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validIds = new Set(tasks.map((tk) => tk.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [tasks]);
+
   useEffect(() => {
     if (activeCount <= 0) return;
     const intervalId = window.setInterval(() => {
@@ -640,6 +663,86 @@ export const App: React.FC = () => {
       }
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const handleToggleSelectTask = useCallback((id: string) => {
+    setSelectedTaskIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleSelectAllVisible = useCallback(() => {
+    const visibleIds = filteredTasks.map((tk) => tk.id);
+    if (visibleIds.length === 0) return;
+    setSelectedTaskIds((prev) => {
+      const allVisibleSelected = visibleIds.every((id) => prev.has(id));
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const id of visibleIds) {
+          next.delete(id);
+        }
+      } else {
+        for (const id of visibleIds) {
+          next.add(id);
+        }
+      }
+      return next;
+    });
+  }, [filteredTasks]);
+
+  const handleDeleteSelected = async () => {
+    if (isBulkDeleting || selectedTaskIds.size === 0) return;
+    const validIds = new Set(tasks.map((tk) => tk.id));
+    const idsToDelete = Array.from(selectedTaskIds).filter((id) => validIds.has(id));
+    if (idsToDelete.length === 0) {
+      setSelectedTaskIds(new Set());
+      return;
+    }
+    setIsBulkDeleting(true);
+    try {
+      for (const id of idsToDelete) {
+        await handleDelete(id);
+      }
+      setSelectedTaskIds(new Set());
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
+
+  const handleDeleteCompleted = async () => {
+    if (isBulkDeleting) return;
+    const completedIds = tasks
+      .filter((tk) => tk.status === 'completed')
+      .map((tk) => tk.id);
+    if (completedIds.length === 0) return;
+    setIsBulkDeleting(true);
+    try {
+      for (const id of completedIds) {
+        await handleDelete(id);
+      }
+      const deletedSet = new Set(completedIds);
+      setSelectedTaskIds((prev) => {
+        if (prev.size === 0) return prev;
+        let changed = false;
+        const next = new Set<string>();
+        for (const id of prev) {
+          if (!deletedSet.has(id)) {
+            next.add(id);
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    } finally {
+      setIsBulkDeleting(false);
     }
   };
 
@@ -875,6 +978,13 @@ export const App: React.FC = () => {
             <div className="card-surface flex-1 min-w-0 min-h-0 max-w-full rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md overflow-hidden flex flex-col shadow-sm">
               <DownloadTable
                 tasks={filteredTasks}
+                selectedIds={selectedTaskIds}
+                onToggleSelect={handleToggleSelectTask}
+                onToggleSelectAllVisible={handleToggleSelectAllVisible}
+                onDeleteSelected={handleDeleteSelected}
+                completedCount={completedCount}
+                onDeleteCompleted={handleDeleteCompleted}
+                isBulkDeleting={isBulkDeleting}
                 onSelectTask={(task) => setInspectingTaskId(task.id)}
                 onPause={handlePause}
                 onResume={handleResume}

@@ -90,6 +90,13 @@
   "table.openFolderTitle": "Ouvrir le dossier",
   "table.inspectTitle": "Inspecter les segments et le graphique de débit",
   "table.deleteTitle": "Supprimer le téléchargement",
+  "table.selectAll": "Tout sélectionner",
+  "table.selectItem": "Sélectionner {{name}}",
+  "table.selectedCount": "{{count}} sélectionné(s)",
+  "table.deleteSelected": "Supprimer la sélection ({{count}})",
+  "table.deleteSelectedEmpty": "Supprimer la sélection",
+  "table.deleteCompleted": "Supprimer les terminés",
+  "table.deleteCompletedCount": "Supprimer les terminés ({{count}})",
 
   "addModal.title": "Nouveau téléchargement",
   "addModal.urlLabel": "URL de téléchargement",

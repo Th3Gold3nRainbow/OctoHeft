@@ -90,6 +90,13 @@
   "table.openFolderTitle": "Открыть папку",
   "table.inspectTitle": "Сегменты и график скорости",
   "table.deleteTitle": "Удалить загрузку",
+  "table.selectAll": "Выбрать все",
+  "table.selectItem": "Выбрать {{name}}",
+  "table.selectedCount": "Выбрано: {{count}}",
+  "table.deleteSelected": "Удалить выбранные ({{count}})",
+  "table.deleteSelectedEmpty": "Удалить выбранные",
+  "table.deleteCompleted": "Удалить завершённые",
+  "table.deleteCompletedCount": "Удалить завершённые ({{count}})",
 
   "addModal.title": "Добавить новую загрузку",
   "addModal.urlLabel": "URL загрузки",

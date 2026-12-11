@@ -90,6 +90,13 @@
   "table.openFolderTitle": "فتح المجلد",
   "table.inspectTitle": "فحص تقدم الأجزاء ومخطط السرعة",
   "table.deleteTitle": "حذف التنزيل",
+  "table.selectAll": "تحديد الكل",
+  "table.selectItem": "تحديد {{name}}",
+  "table.selectedCount": "{{count}} محدد",
+  "table.deleteSelected": "حذف المحدد ({{count}})",
+  "table.deleteSelectedEmpty": "حذف المحدد",
+  "table.deleteCompleted": "حذف المكتملة",
+  "table.deleteCompletedCount": "حذف المكتملة ({{count}})",
 
   "addModal.title": "إضافة تنزيل جديد",
   "addModal.urlLabel": "رابط التنزيل",

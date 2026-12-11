@@ -90,6 +90,13 @@
   "table.openFolderTitle": "Ordner öffnen",
   "table.inspectTitle": "Segmente & Geschwindigkeitsdiagramm ansehen",
   "table.deleteTitle": "Download löschen",
+  "table.selectAll": "Alle auswählen",
+  "table.selectItem": "{{name}} auswählen",
+  "table.selectedCount": "{{count}} ausgewählt",
+  "table.deleteSelected": "Auswahl löschen ({{count}})",
+  "table.deleteSelectedEmpty": "Auswahl löschen",
+  "table.deleteCompleted": "Abgeschlossene löschen",
+  "table.deleteCompletedCount": "Abgeschlossene löschen ({{count}})",
 
   "addModal.title": "Neuen Download hinzufügen",
   "addModal.urlLabel": "Download-URL",

@@ -90,6 +90,13 @@
   "table.openFolderTitle": "Open Directory",
   "table.inspectTitle": "Inspect Segment Progress & Speed Graph",
   "table.deleteTitle": "Delete Download",
+  "table.selectAll": "Select all",
+  "table.selectItem": "Select {{name}}",
+  "table.selectedCount": "{{count}} selected",
+  "table.deleteSelected": "Delete Selected ({{count}})",
+  "table.deleteSelectedEmpty": "Delete Selected",
+  "table.deleteCompleted": "Delete Completed",
+  "table.deleteCompletedCount": "Delete Completed ({{count}})",
 
   "addModal.title": "Add New Download",
   "addModal.urlLabel": "Download URL",

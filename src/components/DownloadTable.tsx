@@ -26,6 +26,13 @@ import {
 
 interface DownloadTableProps {
   tasks: DownloadTask[];
+  selectedIds: Set<string>;
+  onToggleSelect: (id: string) => void;
+  onToggleSelectAllVisible: () => void;
+  onDeleteSelected: () => void;
+  completedCount: number;
+  onDeleteCompleted: () => void;
+  isBulkDeleting?: boolean;
   onSelectTask: (task: DownloadTask) => void;
   onPause: (id: string) => void;
   onResume: (id: string) => void;
@@ -39,6 +46,13 @@ interface DownloadTableProps {
 
 export const DownloadTable: React.FC<DownloadTableProps> = ({
   tasks,
+  selectedIds,
+  onToggleSelect,
+  onToggleSelectAllVisible,
+  onDeleteSelected,
+  completedCount,
+  onDeleteCompleted,
+  isBulkDeleting = false,
   onSelectTask,
   onPause,
   onResume,
@@ -53,6 +67,7 @@ export const DownloadTable: React.FC<DownloadTableProps> = ({
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const tableRef = useRef<HTMLTableElement | null>(null);
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
   const outboundDragInFlightRef = useRef(false);
 
   useEffect(() => {
@@ -146,6 +161,20 @@ export const DownloadTable: React.FC<DownloadTableProps> = ({
   };
 
   const safeTasks = Array.isArray(tasks) ? tasks : [];
+  const selectedCount = selectedIds.size;
+  const visibleSelectedCount = safeTasks.reduce(
+    (acc, tk) => (selectedIds.has(tk.id) ? acc + 1 : acc),
+    0
+  );
+  const allVisibleSelected = safeTasks.length > 0 && visibleSelectedCount === safeTasks.length;
+  const someVisibleSelected =
+    visibleSelectedCount > 0 && visibleSelectedCount < safeTasks.length;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someVisibleSelected;
+    }
+  }, [someVisibleSelected]);
 
   useEffect(() => {
     const tableEl = tableRef.current;
@@ -173,33 +202,98 @@ export const DownloadTable: React.FC<DownloadTableProps> = ({
     return () => observer.disconnect();
   }, [safeTasks]);
 
+  const actionBar = (
+    <div className="octoheft-subcard flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-200/90 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-900/75 shrink-0">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <label
+          className={`inline-flex items-center gap-2 text-xs font-medium select-none ${
+            safeTasks.length === 0 || isBulkDeleting
+              ? 'text-slate-400 dark:text-slate-500 cursor-not-allowed'
+              : 'text-slate-600 dark:text-slate-300 cursor-pointer'
+          }`}
+        >
+          <input
+            ref={selectAllRef}
+            type="checkbox"
+            checked={allVisibleSelected}
+            disabled={safeTasks.length === 0 || isBulkDeleting}
+            onChange={onToggleSelectAllVisible}
+            aria-label={t('table.selectAll')}
+            className="h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-600 accent-sky-600 dark:accent-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+          />
+          <span>{t('table.selectAll')}</span>
+        </label>
+        {selectedCount > 0 && (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 dark:bg-blue-500/15 text-sky-700 dark:text-blue-400 border border-sky-200 dark:border-blue-500/30 tabular-nums">
+            {t('table.selectedCount', { count: selectedCount })}
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={onDeleteSelected}
+          disabled={selectedCount === 0 || isBulkDeleting}
+          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap tabular-nums disabled:opacity-45 disabled:cursor-not-allowed enabled:bg-rose-50 enabled:dark:bg-rose-500/15 enabled:text-rose-700 enabled:dark:text-rose-300 enabled:border-rose-200 enabled:dark:border-rose-500/30 enabled:hover:bg-rose-100 enabled:dark:hover:bg-rose-500/25 disabled:bg-white/70 disabled:dark:bg-slate-800/60 disabled:text-slate-400 disabled:dark:text-slate-500 disabled:border-slate-200/80 disabled:dark:border-slate-700/80"
+        >
+          <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            {selectedCount > 0
+              ? t('table.deleteSelected', { count: selectedCount })
+              : t('table.deleteSelectedEmpty')}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onDeleteCompleted}
+          disabled={completedCount === 0 || isBulkDeleting}
+          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap tabular-nums disabled:opacity-45 disabled:cursor-not-allowed enabled:bg-white enabled:dark:bg-slate-800/90 enabled:text-slate-700 enabled:dark:text-slate-200 enabled:border-slate-200/90 enabled:dark:border-slate-700 enabled:hover:bg-rose-50 enabled:dark:hover:bg-rose-500/15 enabled:hover:text-rose-700 enabled:dark:hover:text-rose-300 enabled:hover:border-rose-200 enabled:dark:hover:border-rose-500/30 disabled:bg-white/70 disabled:dark:bg-slate-800/60 disabled:text-slate-400 disabled:dark:text-slate-500 disabled:border-slate-200/80 disabled:dark:border-slate-700/80"
+        >
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            {completedCount > 0
+              ? t('table.deleteCompletedCount', { count: completedCount })
+              : t('table.deleteCompleted')}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+
   if (safeTasks.length === 0) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-12 text-center select-none bg-white/40 dark:bg-transparent">
-        <div className="octoheft-subcard flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-50 dark:bg-sky-950/70 border border-sky-200 dark:border-cyan-500/40 text-sky-600 dark:text-cyan-300 mb-4 shadow-sm">
-          <File className="h-8 w-8" />
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+        {actionBar}
+        <div className="flex-1 flex flex-col items-center justify-center p-12 text-center select-none bg-white/40 dark:bg-transparent">
+          <div className="octoheft-subcard flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-50 dark:bg-sky-950/70 border border-sky-200 dark:border-cyan-500/40 text-sky-600 dark:text-cyan-300 mb-4 shadow-sm">
+            <File className="h-8 w-8" />
+          </div>
+          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            {t('table.emptyTitle')}
+          </h3>
+          <p className="text-xs text-slate-600 dark:text-slate-300 max-w-sm mt-1.5 leading-relaxed">
+            {t('table.emptyDescPrefix')}{' '}
+            <span className="accent-neon text-sky-700 dark:text-cyan-300 font-semibold">
+              {t('table.emptyDescButton')}
+            </span>{' '}
+            {t('table.emptyDescSuffix')}
+          </p>
         </div>
-        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-          {t('table.emptyTitle')}
-        </h3>
-        <p className="text-xs text-slate-600 dark:text-slate-300 max-w-sm mt-1.5 leading-relaxed">
-          {t('table.emptyDescPrefix')}{' '}
-          <span className="accent-neon text-sky-700 dark:text-cyan-300 font-semibold">
-            {t('table.emptyDescButton')}
-          </span>{' '}
-          {t('table.emptyDescSuffix')}
-        </p>
       </div>
     );
   }
 
   return (
-    <div
-      tabIndex={0}
-      role="region"
-      aria-labelledby="downloads-table-caption"
-      className="downloads-table-wrapper flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 dark:focus-visible:outline-cyan-400 focus-visible:-outline-offset-2"
-    >
+    <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+      {actionBar}
+      <div
+        tabIndex={0}
+        role="region"
+        aria-labelledby="downloads-table-caption"
+        className="downloads-table-wrapper flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 dark:focus-visible:outline-cyan-400 focus-visible:-outline-offset-2"
+      >
       <table
         ref={tableRef}
         className="downloads-table text-start text-xs"
@@ -265,6 +359,7 @@ export const DownloadTable: React.FC<DownloadTableProps> = ({
                 : 0;
 
             const isDragOver = dragOverIndex === idx;
+            const isSelected = selectedIds.has(task.id);
             const isCompletedDragReady =
               task.status === 'completed' && Boolean(task.save_path && task.save_path.trim());
 
@@ -304,6 +399,8 @@ export const DownloadTable: React.FC<DownloadTableProps> = ({
                 } ${
                   isDragOver
                     ? 'bg-sky-50 dark:bg-sky-950/70 ring-1 ring-inset ring-sky-500 dark:ring-cyan-400'
+                    : isSelected
+                    ? 'bg-sky-50/70 dark:bg-blue-500/10'
                     : 'hover:bg-sky-50/40 dark:hover:bg-slate-800/60'
                 }`}
               >
@@ -362,6 +459,24 @@ export const DownloadTable: React.FC<DownloadTableProps> = ({
                   className="downloads-cell-file py-2.5 px-2.5 text-start font-normal align-middle min-w-0"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={isBulkDeleting}
+                      draggable={false}
+                      onClick={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onDragStart={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      onChange={() => onToggleSelect(task.id)}
+                      aria-label={t('table.selectItem', {
+                        name: task.file_name || 'download.bin',
+                      })}
+                      className="h-3.5 w-3.5 shrink-0 rounded border-slate-300 dark:border-slate-600 accent-sky-600 dark:accent-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                    />
                     <div
                       draggable={isCompletedDragReady}
                       onDragStart={(e) => {
@@ -598,6 +713,7 @@ export const DownloadTable: React.FC<DownloadTableProps> = ({
           })}
         </tbody>
       </table>
+      </div>
     </div>
   );
 };

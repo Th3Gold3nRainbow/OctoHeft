@@ -90,6 +90,13 @@
   "table.openFolderTitle": "Abrir carpeta",
   "table.inspectTitle": "Inspeccionar segmentos y gráfica de velocidad",
   "table.deleteTitle": "Eliminar descarga",
+  "table.selectAll": "Seleccionar todo",
+  "table.selectItem": "Seleccionar {{name}}",
+  "table.selectedCount": "{{count}} seleccionado(s)",
+  "table.deleteSelected": "Eliminar selección ({{count}})",
+  "table.deleteSelectedEmpty": "Eliminar selección",
+  "table.deleteCompleted": "Eliminar completados",
+  "table.deleteCompletedCount": "Eliminar completados ({{count}})",
 
   "addModal.title": "Añadir nueva descarga",
   "addModal.urlLabel": "URL de descarga",

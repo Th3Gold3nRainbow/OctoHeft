@@ -90,6 +90,13 @@
   "table.openFolderTitle": "打开所在文件夹",
   "table.inspectTitle": "查看分段进度与速度曲线",
   "table.deleteTitle": "删除任务",
+  "table.selectAll": "全选",
+  "table.selectItem": "选择 {{name}}",
+  "table.selectedCount": "已选择 {{count}} 项",
+  "table.deleteSelected": "删除所选 ({{count}})",
+  "table.deleteSelectedEmpty": "删除所选",
+  "table.deleteCompleted": "清除已完成",
+  "table.deleteCompletedCount": "清除已完成 ({{count}})",
 
   "addModal.title": "新建下载任务",
   "addModal.urlLabel": "下载链接 (URL)",

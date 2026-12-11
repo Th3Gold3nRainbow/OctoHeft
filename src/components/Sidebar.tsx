@@ -2,7 +2,6 @@ import React from 'react';
 import { DiskSpaceStats, DownloadCategory, DownloadTask } from '../types';
 import { formatBytes } from '../utils';
 import { useI18n } from '../i18n';
-import { useAppVersion } from '../hooks/useAppVersion';
 import {
   FolderArchive,
   Terminal,
@@ -42,7 +41,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   sessionDownloadedBytes,
 }) => {
   const { t, language } = useI18n();
-  const appVersion = useAppVersion();
 
   const categories: { id: DownloadCategory; label: string; icon: React.ReactNode }[] = [
     { id: 'all', label: t('sidebar.category.all'), icon: <Layers className="h-4 w-4" /> },
@@ -112,7 +110,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="font-bold text-sm tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap">
               <span>OctoHeft</span>
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/90 text-sky-800 dark:text-cyan-300 border border-sky-200 dark:border-cyan-500/40 font-semibold whitespace-nowrap shrink-0">
-                v{appVersion}
+                v2.0.5
               </span>
             </span>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{t('sidebar.subtitle')}</p>
