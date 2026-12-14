@@ -328,3 +328,13 @@ For repository maintainers, exact copy-paste configuration metadata is maintaine
 
 This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for complete terms.
 All reverse engineering and implementation methodologies were conducted using clean-room standards in accordance with the [REA-Prompts Framework](file:///REA-Prompts/Skills/reap-04-software-and-feature-cloning/SKILL.md).
+
+---
+
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Committers and Reviewers:** Badre Samih ([Th3Gold3nRainbow](https://github.com/Th3Gold3nRainbow))
+- **Approvers:** Badre Samih ([Th3Gold3nRainbow](https://github.com/Th3Gold3nRainbow))
+- **Build & Signing Process:** All signed Windows binaries are built automatically from this repository via GitHub Actions and submitted directly to SignPath.
