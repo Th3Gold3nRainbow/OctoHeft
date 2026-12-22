@@ -9,33 +9,17 @@
 ### *Native Windows Download Accelerator in Rust & Tauri v2 — OLED Crimson Blue, 32-Thread NTFS Direct I/O, Zero 99% Freeze.*
 
 <p align="center">
-  <a href="https://github.com/Th3Gold3nRainbow/OctoHeft/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v3-F43F5E?style=for-the-badge&labelColor=0C0D12" alt="Release v3" />
-  </a>
-  <a href="https://github.com/Th3Gold3nRainbow/OctoHeft/releases/latest">
-    <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-2563EB?style=for-the-badge&logo=windows&logoColor=white&labelColor=0C0D12" alt="Windows 10 / 11" />
-  </a>
-  <a href="https://v2.tauri.app/">
-    <img src="https://img.shields.io/badge/Rust%20%2B%20Tauri%20v2-React-7C3AED?style=for-the-badge&logo=rust&logoColor=F43F5E&labelColor=0C0D12" alt="Rust + Tauri v2 + React" />
-  </a>
-  <a href="https://chromewebstore.google.com/detail/aibolmgfkghipkcfafhloliegldllgop">
-    <img src="https://img.shields.io/badge/Chrome%20Web%20Store-Extension%20v3-F43F5E?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=0C0D12" alt="Chrome Web Store Extension" />
-  </a>
-  <a href="#code-signing-policy">
-    <img src="https://img.shields.io/badge/Authenticode-SignPath-7C3AED?style=for-the-badge&logo=letsencrypt&logoColor=white&labelColor=0C0D12" alt="Signed via SignPath" />
-  </a>
+  <a href="https://github.com/Th3Gold3nRainbow/OctoHeft/releases/latest"><img src="https://img.shields.io/badge/Release-v3-F43F5E?style=for-the-badge&labelColor=1E293B" alt="Release v3" /></a>
+  <a href="https://github.com/Th3Gold3nRainbow/OctoHeft/releases/latest"><img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-2563EB?style=for-the-badge&logo=windows&logoColor=white&labelColor=1E293B" alt="Windows 10 / 11" /></a>
+  <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Rust%20%2B%20Tauri%20v2-React-7C3AED?style=for-the-badge&logo=rust&logoColor=F43F5E&labelColor=1E293B" alt="Rust + Tauri v2 + React" /></a>
+  <a href="https://chromewebstore.google.com/detail/aibolmgfkghipkcfafhloliegldllgop"><img src="https://img.shields.io/badge/Chrome%20Web%20Store-Extension%20v3-F43F5E?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=1E293B" alt="Chrome Web Store Extension" /></a>
+  <a href="#code-signing-policy"><img src="https://img.shields.io/badge/Authenticode-SignPath-7C3AED?style=for-the-badge&logo=letsencrypt&logoColor=white&labelColor=1E293B" alt="Signed via SignPath" /></a>
 </p>
 
 <p align="center">
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-2563EB?style=for-the-badge&labelColor=0C0D12" alt="MIT License" />
-  </a>
-  <a href="https://github.com/Th3Gold3nRainbow/OctoHeft/releases">
-    <img src="https://img.shields.io/github/downloads/Th3Gold3nRainbow/OctoHeft/total?style=for-the-badge&label=Downloads&color=7C3AED&labelColor=0C0D12" alt="GitHub Downloads" />
-  </a>
-  <a href="https://github.com/Th3Gold3nRainbow/OctoHeft/stargazers">
-    <img src="https://img.shields.io/github/stars/Th3Gold3nRainbow/OctoHeft?style=for-the-badge&label=Stars&color=F43F5E&labelColor=0C0D12" alt="GitHub Stars" />
-  </a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563EB?style=for-the-badge&labelColor=1E293B" alt="MIT License" /></a>
+  <a href="https://github.com/Th3Gold3nRainbow/OctoHeft/releases"><img src="https://img.shields.io/github/downloads/Th3Gold3nRainbow/OctoHeft/total?style=for-the-badge&label=Downloads&color=7C3AED&labelColor=1E293B" alt="GitHub Downloads" /></a>
+  <a href="https://github.com/Th3Gold3nRainbow/OctoHeft/stargazers"><img src="https://img.shields.io/github/stars/Th3Gold3nRainbow/OctoHeft?style=for-the-badge&label=Stars&color=F43F5E&labelColor=1E293B" alt="GitHub Stars" /></a>
 </p>
 
 <p align="center">
@@ -53,17 +37,11 @@
 </p>
 
 <p align="center">
-  <a href="https://alternativeto.net/software/octoheft/about/?utm_source=badge&utm_medium=referral" target="_blank">
-    <img src="https://alternativeto.net/static/badges/badge-compact-color.svg" alt="OctoHeft on AlternativeTo" height="48" />
-  </a>
+  <a href="https://alternativeto.net/software/octoheft/about/?utm_source=badge&utm_medium=referral" target="_blank"><img src="https://alternativeto.net/static/badges/badge-compact-color.svg" alt="OctoHeft on AlternativeTo" height="46" /></a>
   &nbsp;&nbsp;
-  <a href="https://get.microsoft.com/installer/download/9nxq1pczg93p?referrer=appbadge" target="_self">
-    <img src="https://get.microsoft.com/images/en-us%20light.svg" height="54" alt="Get OctoHeft from Microsoft Store" />
-  </a>
+  <a href="https://get.microsoft.com/installer/download/9nxq1pczg93p?referrer=appbadge" target="_self"><img src="https://get.microsoft.com/images/en-us%20light.svg" height="57" alt="Get OctoHeft from Microsoft Store" /></a>
   &nbsp;&nbsp;
-  <a href="https://chromewebstore.google.com/detail/aibolmgfkghipkcfafhloliegldllgop" target="_blank">
-    <img src="docs/assets/chrome-web-store-badge.svg" height="54" alt="Available in the Chrome Web Store" />
-  </a>
+  <a href="https://chromewebstore.google.com/detail/aibolmgfkghipkcfafhloliegldllgop" target="_blank"><img src="docs/assets/chrome-web-store-badge.svg" height="50" alt="Available in the Chrome Web Store" /></a>
 </p>
 
 </div>
