@@ -7,3 +7,5 @@ native_messaging/
 REA-Prompts/
 *.log
 *.tmp
+index.src.html
+build-protected.mjs

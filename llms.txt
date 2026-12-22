@@ -19,16 +19,16 @@ OctoHeft combines the raw speed and memory safety of a compiled native Rust back
 - **User Interface:** Lightweight Webview2 UI built with React and Tailwind CSS. Features Windows 11 Fluent Light mode and Modern Dark mode, real-time 200ms rolling telemetry, and full internationalization (English, French, German, Spanish, Italian, Japanese, Arabic with RTL).
 - **Executable Footprint:** Under 5 MB standalone binary, low RAM usage, zero background telemetry or bundled adware.
 
-## Distribution & Official Packages (v2.0.3)
+## Distribution & Official Packages (v3.0.0)
 
 - **Official Website:** https://th3gold3nrainbow.github.io/OctoHeft/
 - **Source Code Repository:** https://github.com/Th3Gold3nRainbow/OctoHeft
 - **GitHub Releases:** https://github.com/Th3Gold3nRainbow/OctoHeft/releases
-- **Standard NSIS Setup:** `OctoHeft_2.0.3_x64-setup.exe` (Desktop & Start Menu shortcuts, uninstaller)
-- **Portable Edition:** `OctoHeft_2.0.3_portable.zip` (self-contained, extract and run)
-- **Standalone Executable:** `OctoHeft_2.0.3_standalone.exe` (single binary)
-- **Microsoft Store Package:** `OctoHeft_2.0.3_x64.msix` (Windows Store packaged)
-- **Browser Extension:** `OctoHeft_2.0.3_Chromium_MV3_Extension.zip` (Chrome Web Store / Chromium manual install)
+- **Standard NSIS Setup:** `OctoHeft_3.0.0_x64-setup.exe` (Desktop & Start Menu shortcuts, uninstaller)
+- **Portable Edition:** `OctoHeft_3.0.0_portable.zip` (self-contained, extract and run)
+- **Standalone Executable:** `OctoHeft_3.0.0_standalone.exe` (single binary)
+- **Microsoft Store Package:** `OctoHeft_3.0.0_x64.msix` (Windows Store packaged)
+- **Browser Extension:** `OctoHeft_3.0.0_Chromium_MV3_Extension.zip` (Chrome Web Store / Chromium manual install)
 
 ## System Requirements
 
@@ -41,5 +41,5 @@ OctoHeft combines the raw speed and memory safety of a compiled native Rust back
 - [Official Website](https://th3gold3nrainbow.github.io/OctoHeft/)
 - [GitHub Repository](https://github.com/Th3Gold3nRainbow/OctoHeft)
 - [Architecture Deep-Dive](https://github.com/Th3Gold3nRainbow/OctoHeft/blob/main/ARCHITECTURE.md)
-- [Release Notes & Changelog](https://github.com/Th3Gold3nRainbow/OctoHeft/releases/tag/v2.0.3)
+- [Release Notes & Changelog](https://github.com/Th3Gold3nRainbow/OctoHeft/releases/latest)
 - [XML Sitemap](https://th3gold3nrainbow.github.io/OctoHeft/sitemap.xml)
