@@ -4,6 +4,7 @@
   "path": "OctoHeft.exe",
   "type": "stdio",
   "allowed_origins": [
+    "chrome-extension://aibolmgfkghipkcfafhloliegldllgop/",
     "chrome-extension://kalfiofhhhcdnnkjehidagebfikodflp/"
   ]
 }

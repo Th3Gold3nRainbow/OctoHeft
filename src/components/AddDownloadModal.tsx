@@ -10,6 +10,7 @@ import {
   Folder,
   FolderOpen,
   ClipboardCheck,
+  ClipboardPaste,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { invoke } from '@tauri-apps/api/core';
@@ -135,6 +136,15 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
     }
   };
 
+  const handlePasteUrl = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (text) setUrl(text);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!url.trim()) return;
@@ -178,19 +188,19 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 dark:bg-black/60 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 dark:bg-black/65 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-download-modal-title"
     >
-      <div className="card-surface w-full max-w-lg rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-2xl shadow-slate-900/15 dark:shadow-black/50 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="octoheft-subcard flex items-center justify-between border-b border-slate-200 dark:border-slate-700 px-6 py-4 bg-slate-50/90 dark:bg-slate-900/90">
+      <div className="octoheft-modal-glass w-full max-w-lg rounded-2xl border backdrop-blur-xl flex flex-col overflow-hidden">
+        <div className="octoheft-subcard flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] px-6 py-4 bg-slate-50/85 dark:bg-transparent">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-950/80 text-sky-700 dark:text-cyan-300 border border-sky-200 dark:border-cyan-500/40">
+            <div className="octoheft-accent-pill flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border">
               <Download className="h-4 w-4" />
             </div>
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <h2 id="add-download-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <h2 id="add-download-modal-title" className="text-display-gradient text-base">
                 {t('addModal.title')}
               </h2>
               {capturedFromClipboard && (
@@ -205,7 +215,7 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 hover:text-slate-900 dark:hover:text-white transition-colors"
+            className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-all duration-150 active:scale-[0.98]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -217,21 +227,33 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
               htmlFor="add-download-url"
               className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5 flex items-center gap-1.5"
             >
-              <Globe className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-400" /> {t('addModal.urlLabel')}
+              <Globe className="h-3.5 w-3.5 octoheft-accent-primary" /> {t('addModal.urlLabel')}
             </label>
-            <input
-              id="add-download-url"
-              type="url"
-              required
-              autoCapitalize="none"
-              spellCheck={false}
-              dir="ltr"
-              placeholder={t('addModal.urlPlaceholder')}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              className="w-full rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-sky-600 dark:focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-cyan-400/25"
-              autoFocus
-            />
+            <div className="flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-white/[0.10] bg-white dark:bg-black/40 pe-1.5 focus-within:border-[var(--accent-primary)] focus-within:ring-2 focus-within:ring-[var(--accent-primary)]/20 transition-all duration-150">
+              <input
+                id="add-download-url"
+                type="url"
+                required
+                autoCapitalize="none"
+                spellCheck={false}
+                dir="ltr"
+                placeholder={t('addModal.urlPlaceholder')}
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                className="octoheft-hero-input flex-1 min-w-0 bg-transparent border-0 px-3.5 py-2 text-xs font-sans text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={handlePasteUrl}
+                title={t('videoAddon.pasteBtn')}
+                aria-label={t('videoAddon.pasteBtn')}
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-medium border border-slate-200/90 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-white/20 transition-all duration-150 active:scale-[0.97] shrink-0"
+              >
+                <ClipboardPaste className="h-3 w-3 octoheft-accent-primary shrink-0" aria-hidden="true" />
+                <span>{t('videoAddon.pasteBtn')}</span>
+              </button>
+            </div>
 
             {url.toLowerCase().includes('.zip') && onInspectZip && (
               <div className="mt-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/70 border border-amber-200 dark:border-amber-500/40 flex items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
@@ -271,9 +293,9 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
             )}
 
             {showsOctoMediaOffer && onOpenInOctoMedia && (
-              <div className="mt-2 p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/70 border border-sky-200 dark:border-cyan-500/40 flex items-center justify-between gap-2 text-xs text-sky-900 dark:text-cyan-200">
+              <div className="mt-2 p-2.5 rounded-xl octoheft-accent-pill border flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Film className="h-4 w-4 shrink-0 text-sky-600 dark:text-cyan-400" />
+                  <Film className="h-4 w-4 shrink-0 octoheft-accent-primary" />
                   <span className="truncate">{t('addModal.octoMediaPageDetected')}</span>
                 </div>
                 <button
@@ -284,7 +306,7 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
                     setFileName('');
                     onOpenInOctoMedia(target);
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-sky-100 dark:hover:bg-cyan-950/80 text-sky-800 dark:text-cyan-200 border border-sky-300 dark:border-cyan-500/40 font-semibold transition-colors shrink-0"
+                  className="octoheft-btn-accent px-2.5 py-1 rounded-lg border font-semibold transition-all active:scale-[0.98] shrink-0"
                 >
                   {t('addModal.openOctoMedia')}
                 </button>
@@ -309,7 +331,7 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
                   onClick={handleBrowseFolder}
                   title={t('settings.browseFolder')}
                   aria-label={t('settings.browseFolder')}
-                  className="octoheft-subcard px-2.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0"
+                  className="octoheft-subcard px-2.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-white/10 border border-slate-300 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] shrink-0"
                 >
                   <FolderOpen className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                   <span>{t('settings.browseFolder')}</span>
@@ -324,15 +346,15 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
                 <div
                   role="group"
                   aria-label={t('addModal.routingLabel')}
-                  className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800/90 p-0.5 border border-slate-200 dark:border-slate-700/80 text-[11px]"
+                  className="inline-flex rounded-lg bg-slate-100 dark:bg-black/30 p-0.5 border border-slate-200 dark:border-white/[0.08] text-[11px]"
                 >
                   <button
                     type="button"
                     onClick={() => setOverrideCategorySubfolder(false)}
-                    className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                    className={`px-2.5 py-1 rounded-md font-medium border transition-colors ${
                       !overrideCategorySubfolder
-                        ? 'bg-white dark:bg-slate-700 text-sky-700 dark:text-cyan-300 shadow-sm font-semibold'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        ? 'octoheft-accent-pill shadow-sm font-semibold'
+                        : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     {t('addModal.routingDirect')}
@@ -340,10 +362,10 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setOverrideCategorySubfolder(true)}
-                    className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                    className={`px-2.5 py-1 rounded-md font-medium border transition-colors ${
                       overrideCategorySubfolder
-                        ? 'bg-white dark:bg-slate-700 text-sky-700 dark:text-cyan-300 shadow-sm font-semibold'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        ? 'octoheft-accent-pill shadow-sm font-semibold'
+                        : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     {t('addModal.routingSubfolder')}
@@ -364,16 +386,16 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
               placeholder={t('addModal.fileNamePlaceholder')}
               value={fileName}
               onChange={(e) => setFileName(e.target.value)}
-              className="w-full rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-sky-600 dark:focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-cyan-400/25"
+              className="w-full rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-white/10 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/25 transition-all duration-150"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label htmlFor="add-download-connections" className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <Sliders className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-400" /> {t('addModal.connectionsLabel')}
+                <Sliders className="h-3.5 w-3.5 octoheft-accent-primary" /> {t('addModal.connectionsLabel')}
               </label>
-              <span className="accent-neon text-xs font-mono font-bold text-sky-700 dark:text-cyan-300">
+              <span className="accent-neon text-xs font-sans tabular-nums font-bold">
                 {t('addModal.threadsCount', { count: connections })}
               </span>
             </div>
@@ -385,9 +407,9 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
               step="1"
               value={connections}
               onChange={(e) => setConnections(parseInt(e.target.value, 10))}
-              className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-600 dark:accent-cyan-400"
+              className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer"
             />
-            <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+            <div className="flex justify-between text-[10px] font-sans tabular-nums text-slate-500 dark:text-slate-400 mt-1">
               <span>{t('addModal.singleScale')}</span>
               <span>{t('addModal.optimalScale')}</span>
               <span>{t('addModal.turboScale')}</span>
@@ -395,14 +417,14 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
             </div>
           </div>
 
-          <div className="pt-3 flex items-center justify-between border-t border-slate-200 dark:border-slate-700">
+          <div className="pt-3 flex items-center justify-between border-t border-slate-200 dark:border-white/[0.08]">
             <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
               <input
                 id="add-download-immediate"
                 type="checkbox"
                 checked={startImmediately}
                 onChange={(e) => setStartImmediately(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-sky-600 accent-sky-600 dark:accent-cyan-400 focus:ring-sky-500 cursor-pointer"
+                className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 cursor-pointer"
               />
               <label htmlFor="add-download-immediate" className="cursor-pointer select-none">
                 {t('addModal.startImmediately')}
@@ -413,13 +435,13 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-all duration-150 active:scale-[0.98]"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-lg text-xs font-semibold bg-sky-700 text-white hover:bg-sky-800 dark:hover:bg-sky-600 border border-transparent dark:border-cyan-400/30 transition-colors shadow-sm shadow-sky-700/20"
+                className="octoheft-btn-accent px-5 py-2 rounded-lg text-xs font-semibold border transition-all duration-150 active:scale-[0.98]"
               >
                 {t('addModal.submit')}
               </button>

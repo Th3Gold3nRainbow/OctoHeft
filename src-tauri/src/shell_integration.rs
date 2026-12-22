@@ -6,6 +6,7 @@ use winreg::enums::*;
 use winreg::RegKey;
 
 pub const NATIVE_HOST_ID: &str = "com.octoheft.downloader";
+pub const CHROME_WEB_STORE_EXTENSION_ID: &str = "aibolmgfkghipkcfafhloliegldllgop";
 pub const CHROME_EXTENSION_ID: &str = "kalfiofhhhcdnnkjehidagebfikodflp";
 pub const FIREFOX_EXTENSION_ID: &str = "octoheft@octoheft.dev";
 
@@ -485,6 +486,120 @@ impl ShellIntegration {
         None
     }
 
+    pub fn chromium_allowed_origins() -> Vec<String> {
+        Self::merge_chromium_allowed_origins(&[])
+    }
+
+    pub fn merge_chromium_allowed_origins(existing: &[String]) -> Vec<String> {
+        let required = [
+            format!("chrome-extension://{}/", CHROME_WEB_STORE_EXTENSION_ID),
+            format!("chrome-extension://{}/", CHROME_EXTENSION_ID),
+        ];
+        let mut merged: Vec<String> = Vec::with_capacity(required.len() + existing.len());
+
+        for origin in required.into_iter().chain(existing.iter().cloned()) {
+            let trimmed = origin.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if !merged.iter().any(|item| item.eq_ignore_ascii_case(trimmed)) {
+                merged.push(trimmed.to_string());
+            }
+        }
+
+        merged
+    }
+
+    fn manifest_has_required_chromium_origins(manifest: &serde_json::Value) -> bool {
+        let Some(arr) = manifest.get("allowed_origins").and_then(|v| v.as_array()) else {
+            return false;
+        };
+        let store_origin = format!("chrome-extension://{}/", CHROME_WEB_STORE_EXTENSION_ID);
+        arr.iter()
+            .filter_map(|v| v.as_str())
+            .any(|s| s.eq_ignore_ascii_case(&store_origin))
+    }
+
+    fn sync_chromium_manifest_file(manifest_path: &Path) -> bool {
+        if !manifest_path.exists() {
+            return false;
+        }
+        let Ok(raw) = std::fs::read_to_string(manifest_path) else {
+            return false;
+        };
+        let Ok(mut doc) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            return false;
+        };
+
+        let existing_origins: Vec<String> = doc
+            .get("allowed_origins")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let merged = Self::merge_chromium_allowed_origins(&existing_origins);
+        let already_synced = existing_origins.len() == merged.len()
+            && merged
+                .iter()
+                .all(|req| existing_origins.iter().any(|cur| cur.eq_ignore_ascii_case(req)));
+
+        if already_synced {
+            return false;
+        }
+
+        if let Some(obj) = doc.as_object_mut() {
+            obj.insert("allowed_origins".to_string(), serde_json::json!(merged));
+            if let Ok(serialized) = serde_json::to_string_pretty(&doc) {
+                if std::fs::write(manifest_path, serialized).is_ok() {
+                    tracing::info!(
+                        manifest = %manifest_path.display(),
+                        "Updated Chromium NativeMessagingHost manifest allowed_origins"
+                    );
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Ensures any existing Chromium Native Messaging manifest (referenced in HKCU or in storage)
+    /// includes the official Chrome Web Store extension origin without duplicating entries.
+    pub fn ensure_chromium_manifest_origins_synced(storage_dir: &Path) {
+        let mut candidate_paths: Vec<PathBuf> = Vec::new();
+        let default_manifest =
+            Self::resolve_manifest_dir(storage_dir).join(format!("{}.json", NATIVE_HOST_ID));
+        candidate_paths.push(default_manifest);
+
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        for subkey in [
+            format!("Software\\Google\\Chrome\\NativeMessagingHosts\\{}", NATIVE_HOST_ID),
+            format!("Software\\Microsoft\\Edge\\NativeMessagingHosts\\{}", NATIVE_HOST_ID),
+            format!(
+                "Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts\\{}",
+                NATIVE_HOST_ID
+            ),
+        ] {
+            if let Ok(key) = hkcu.open_subkey(&subkey) {
+                if let Ok(path_str) = key.get_value::<String, _>("") {
+                    let p = PathBuf::from(path_str.trim());
+                    if !p.as_os_str().is_empty()
+                        && !candidate_paths.iter().any(|existing| existing == &p)
+                    {
+                        candidate_paths.push(p);
+                    }
+                }
+            }
+        }
+
+        for manifest_path in candidate_paths {
+            Self::sync_chromium_manifest_file(&manifest_path);
+        }
+    }
+
     fn check_native_host_registry(reg_path: &str, expected_exe: &str) -> (bool, bool) {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let Ok(key) = hkcu.open_subkey(reg_path) else {
@@ -498,13 +613,21 @@ impl ShellIntegration {
             return (false, false);
         }
 
+        let is_firefox = reg_path.to_ascii_lowercase().contains("mozilla");
         let valid_target = std::fs::read_to_string(manifest_path)
             .ok()
             .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-            .and_then(|v| v.get("path").and_then(|p| p.as_str()).map(|s| s.to_string()))
-            .map(|p| {
-                p.eq_ignore_ascii_case(expected_exe)
-                    || p.to_ascii_lowercase().ends_with("octoheft.exe")
+            .map(|v| {
+                let path_ok = v
+                    .get("path")
+                    .and_then(|p| p.as_str())
+                    .map(|p| {
+                        p.eq_ignore_ascii_case(expected_exe)
+                            || p.to_ascii_lowercase().ends_with("octoheft.exe")
+                    })
+                    .unwrap_or(false);
+                let origins_ok = is_firefox || Self::manifest_has_required_chromium_origins(&v);
+                path_ok && origins_ok
             })
             .unwrap_or(false);
 
@@ -638,9 +761,7 @@ impl ShellIntegration {
             "description": "OctoHeft Modern Download Accelerator Native Messaging Host",
             "path": host_exe_path,
             "type": "stdio",
-            "allowed_origins": [
-                format!("chrome-extension://{}/", CHROME_EXTENSION_ID)
-            ]
+            "allowed_origins": Self::chromium_allowed_origins()
         });
 
         let firefox_json = serde_json::json!({
@@ -840,7 +961,7 @@ impl ShellIntegration {
 
 #[cfg(test)]
 mod tests {
-    use super::ShellIntegration;
+    use super::{ShellIntegration, NATIVE_HOST_ID};
     use std::path::Path;
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
@@ -888,6 +1009,73 @@ mod tests {
 
         let _ = key.delete_value("OctoHeft");
         let _ = hkcu.delete_subkey_all(&subkey);
+    }
+
+    #[test]
+    fn test_chromium_allowed_origins_contains_store_and_dev_ids_deduplicated() {
+        let origins = ShellIntegration::chromium_allowed_origins();
+        assert_eq!(
+            origins,
+            vec![
+                "chrome-extension://aibolmgfkghipkcfafhloliegldllgop/".to_string(),
+                "chrome-extension://kalfiofhhhcdnnkjehidagebfikodflp/".to_string(),
+            ]
+        );
+
+        let merged = ShellIntegration::merge_chromium_allowed_origins(&[
+            "chrome-extension://kalfiofhhhcdnnkjehidagebfikodflp/".to_string(),
+            "CHROME-EXTENSION://AIBOLMGFKGHIPKCFAFHLOLIEGLDLLGOP/".to_string(),
+            "chrome-extension://customdevid1234567890abcdef123456/".to_string(),
+        ]);
+        assert_eq!(
+            merged,
+            vec![
+                "chrome-extension://aibolmgfkghipkcfafhloliegldllgop/".to_string(),
+                "chrome-extension://kalfiofhhhcdnnkjehidagebfikodflp/".to_string(),
+                "chrome-extension://customdevid1234567890abcdef123456/".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_sync_chromium_manifest_file_upgrades_legacy_manifest() {
+        let temp_path = std::env::temp_dir().join(format!(
+            "octoheft_nm_manifest_test_{}.json",
+            uuid::Uuid::new_v4()
+        ));
+        let legacy = serde_json::json!({
+            "name": NATIVE_HOST_ID,
+            "description": "OctoHeft Modern Download Accelerator Native Messaging Host",
+            "path": r"C:\OctoHeft\OctoHeft.exe",
+            "type": "stdio",
+            "allowed_origins": [
+                "chrome-extension://kalfiofhhhcdnnkjehidagebfikodflp/"
+            ]
+        });
+        std::fs::write(&temp_path, serde_json::to_string_pretty(&legacy).unwrap())
+            .expect("write legacy manifest");
+
+        let changed = ShellIntegration::sync_chromium_manifest_file(&temp_path);
+        assert!(changed);
+
+        let updated_raw = std::fs::read_to_string(&temp_path).expect("read updated manifest");
+        let updated: serde_json::Value =
+            serde_json::from_str(&updated_raw).expect("parse updated manifest");
+        assert!(ShellIntegration::manifest_has_required_chromium_origins(&updated));
+        let arr = updated["allowed_origins"].as_array().unwrap();
+        assert_eq!(arr.len(), 2);
+        assert_eq!(
+            arr[0].as_str().unwrap(),
+            "chrome-extension://aibolmgfkghipkcfafhloliegldllgop/"
+        );
+        assert_eq!(
+            arr[1].as_str().unwrap(),
+            "chrome-extension://kalfiofhhhcdnnkjehidagebfikodflp/"
+        );
+
+        // Second sync is a clean no-op
+        assert!(!ShellIntegration::sync_chromium_manifest_file(&temp_path));
+        let _ = std::fs::remove_file(&temp_path);
     }
 }
 

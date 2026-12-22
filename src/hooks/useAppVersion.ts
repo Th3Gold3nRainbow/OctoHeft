@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { APP_VERSION, fetchAppVersion } from '../utils/version';
 
 /**
- * React hook returning the dynamic application version (e.g. "2.0.3").
+ * React hook returning the dynamic application version (e.g. "3.0.0").
  * Initializes synchronously with APP_VERSION from package.json for zero-flicker paint,
  * then checks runtime metadata from Tauri core.
  */

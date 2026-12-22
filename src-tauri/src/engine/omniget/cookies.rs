@@ -1,3 +1,4 @@
+use crate::engine::omniget::process::get_writable_temp_dir;
 use crate::engine::omniget::OmnigetCookieEntry;
 use chrono::Utc;
 use std::collections::HashSet;
@@ -131,7 +132,7 @@ pub fn build_temp_cookie_file(
         content.push('\n');
     }
 
-    let path = std::env::temp_dir().join(format!("octoheft_cookies_{}.txt", Uuid::new_v4()));
+    let path = get_writable_temp_dir().join(format!("octoheft_cookies_{}.txt", Uuid::new_v4()));
     std::fs::write(&path, content.as_bytes())
         .map_err(|e| format!("Failed creating temporary cookie file: {}", e))?;
 

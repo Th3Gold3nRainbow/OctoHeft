@@ -1,8 +1,11 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/jetbrains-mono';
 import { AlertCircle, RotateCw } from 'lucide-react';
 import App from './App';
 import { I18nProvider } from './i18n';
+import { ToastProvider } from './context/ToastContext';
 import './index.css';
 
 interface ErrorBoundaryState {
@@ -96,7 +99,9 @@ if (rootEl) {
     <React.StrictMode>
       <ErrorBoundary>
         <I18nProvider>
-          <App />
+          <ToastProvider>
+            <App />
+          </ToastProvider>
         </I18nProvider>
       </ErrorBoundary>
     </React.StrictMode>

@@ -1,185 +1,519 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>OctoHeft Sniffer</title>
+  <title>OctoHeft Integration</title>
   <style>
+    :root {
+      color-scheme: dark;
+      --bg-canvas: #040407;
+      --bg-card: #0c0d12;
+      --bg-card-hover: #12141c;
+      --bg-inset: #07080c;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-start: #f43f5e;
+      --accent-mid: #7c3aed;
+      --accent-end: #2563eb;
+      --accent-gradient: linear-gradient(120deg, #f43f5e 0%, #7c3aed 50%, #2563eb 100%);
+      --accent-soft: rgba(124, 58, 237, 0.16);
+      --accent-border: rgba(124, 58, 237, 0.36);
+      --accent-text: #c4b5fd;
+      --emerald: #34d399;
+      --emerald-soft: rgba(16, 185, 129, 0.12);
+      --emerald-border: rgba(16, 185, 129, 0.28);
+      --amber: #fbbf24;
+      --amber-soft: rgba(245, 158, 11, 0.12);
+      --amber-border: rgba(245, 158, 11, 0.28);
+      --rose: #fb7185;
+      --rose-soft: rgba(244, 63, 94, 0.12);
+      --rose-border: rgba(244, 63, 94, 0.3);
+      --font-sans: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+    }
+
     * {
       box-sizing: border-box;
     }
+
     body {
-      width: 376px;
+      width: 364px;
       margin: 0;
-      padding: 12px;
-      background: #f8fafc;
-      color: #0f172a;
-      font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      padding: 15px 14px 14px;
+      background: #000000;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
       font-size: 12px;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      position: relative;
+      overflow-x: hidden;
     }
+
+    /* Top Crimson Blue v3 hairline + OLED ambient dual-halo */
+    body::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--accent-gradient);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    body::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(240px 150px at 14% 0%, rgba(244, 63, 94, 0.16) 0%, transparent 72%),
+        radial-gradient(260px 160px at 86% 6%, rgba(37, 99, 235, 0.18) 0%, transparent 74%),
+        radial-gradient(220px 140px at 50% 100%, rgba(124, 58, 237, 0.08) 0%, transparent 75%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .shell {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Header */
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid #e2e8f0;
-      padding-bottom: 10px;
-      margin-bottom: 10px;
+      gap: 8px;
+      padding-bottom: 11px;
+      border-bottom: 1px solid var(--border-subtle);
     }
+
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-weight: 700;
-      font-size: 13px;
-      color: #0369a1;
+      gap: 9px;
+      min-width: 0;
     }
+
     .brand img {
-      border-radius: 6px;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      flex-shrink: 0;
+      box-shadow: 0 0 14px rgba(124, 58, 237, 0.35), 0 2px 8px rgba(0, 0, 0, 0.65);
     }
-    .count-pill {
-      background: #e0f2fe;
-      color: #0369a1;
-      border: 1px solid #bae6fd;
-      border-radius: 999px;
-      padding: 2px 8px;
-      font-size: 10px;
-      font-weight: 600;
-    }
-    .octomedia-hero {
-      background: linear-gradient(135deg, #f0f9ff 0%, #ffffff 75%);
-      border: 1px solid #7dd3fc;
-      border-radius: 10px;
-      padding: 11px 12px;
-      margin-bottom: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-    }
-    .hero-title {
-      font-weight: 700;
-      font-size: 12px;
-      color: #0c4a6e;
+
+    .brand-text {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 6px;
+      min-width: 0;
     }
-    .hero-tab-title {
-      font-size: 11px;
-      color: #475569;
+
+    .brand-title {
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+
+    .version-badge {
+      font-family: var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-radius: 999px;
+      padding: 1px 7px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .count-pill {
+      font-family: var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      padding: 2px 9px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Companion Card */
+    .companion-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-top-color: rgba(255, 255, 255, 0.11);
+      border-radius: 13px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-weight: 650;
+      font-size: 12px;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .status-pill.connected {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald);
+    }
+
+    .status-pill.connected .status-dot {
+      background: #10b981;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
+    }
+
+    .status-pill.disconnected {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--amber);
+    }
+
+    .status-pill.disconnected .status-dot {
+      background: #f59e0b;
+      box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .tab-meta {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .tab-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tab-host {
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .companion-note {
+      margin: 0;
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .restricted-banner {
+      display: none;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 9px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: #fde68a;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    .restricted-banner.visible {
+      display: flex;
+    }
+
+    .restricted-banner svg {
+      flex-shrink: 0;
+      margin-top: 1px;
+      color: var(--amber);
+    }
+
+    /* Buttons — Signature Crimson Blue v3 Gradient */
+    .btn-primary {
+      width: 100%;
+      background: var(--accent-gradient);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-family: var(--font-sans);
+      font-weight: 600;
+      font-size: 11.5px;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow:
+        0 4px 16px -4px rgba(124, 58, 237, 0.55),
+        0 2px 10px -3px rgba(244, 63, 94, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      transition: filter 150ms ease, border-color 150ms ease, transform 120ms ease, opacity 150ms ease, box-shadow 150ms ease;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      border-color: rgba(255, 255, 255, 0.26);
+      box-shadow:
+        0 6px 20px -4px rgba(37, 99, 235, 0.55),
+        0 4px 14px -4px rgba(244, 63, 94, 0.4),
+        inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      box-shadow: none;
+      background: #14161f;
+      border-color: var(--border-subtle);
+      color: var(--text-secondary);
+      filter: none;
+    }
+
+    .btn-primary.state-success {
+      background: linear-gradient(120deg, #059669 0%, #10b981 100%);
+      border-color: var(--emerald-border);
+      box-shadow: 0 4px 14px -4px rgba(16, 185, 129, 0.5);
+    }
+
+    .btn-primary.state-error {
+      background: linear-gradient(120deg, #be123c 0%, #f43f5e 100%);
+      border-color: var(--rose-border);
+      box-shadow: 0 4px 14px -4px rgba(244, 63, 94, 0.5);
+    }
+
+    /* Direct HTTP Links Section */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2px;
+    }
+
     .section-label {
       font-size: 10px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #64748b;
-      margin: 6px 2px;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
     }
-    .media-list {
-      max-height: 290px;
+
+    .links-list {
+      max-height: 240px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
-    .media-card {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
+
+    .links-list::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .links-list::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .links-list::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+    }
+
+    .links-list::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    .link-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-top-color: rgba(255, 255, 255, 0.1);
+      border-radius: 11px;
       padding: 10px 11px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      gap: 7px;
+      transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
     }
-    .media-name {
+
+    .link-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+      box-shadow: 0 6px 18px -8px rgba(37, 99, 235, 0.28);
+    }
+
+    .link-name {
       font-weight: 600;
-      color: #0f172a;
+      font-size: 11.5px;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
       word-break: break-word;
       line-height: 1.35;
     }
-    .media-meta {
+
+    .link-meta {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      color: #475569;
-      font-size: 10px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       gap: 8px;
+      font-family: var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-size: 10.5px;
+      color: var(--text-secondary);
     }
-    .quality-badge {
+
+    .mime-badge {
       display: inline-block;
-      padding: 2px 6px;
-      border-radius: 5px;
-      background: #e0f2fe;
-      color: #0369a1;
-      font-weight: 700;
-      border: 1px solid #bae6fd;
-    }
-    .btn-download {
-      background: #0284c7;
-      color: #ffffff;
-      border: none;
-      border-radius: 7px;
-      padding: 8px 10px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border: 1px solid var(--accent-border);
       font-weight: 600;
-      font-size: 11px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transition: background 0.15s ease, transform 0.1s ease;
+      font-size: 10px;
+      max-width: 190px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .btn-download:hover {
-      background: #0369a1;
-    }
-    .btn-download:active {
-      transform: scale(0.99);
-    }
-    .btn-download:disabled {
-      opacity: 0.65;
-      cursor: default;
-    }
+
     .empty-state {
       text-align: center;
-      color: #64748b;
-      padding: 18px 10px;
-      background: #ffffff;
-      border: 1px dashed #cbd5e1;
-      border-radius: 10px;
+      color: var(--text-muted);
+      padding: 18px 12px;
+      background: var(--bg-card);
+      border: 1px dashed var(--border-subtle);
+      border-radius: 11px;
+      font-size: 11px;
       line-height: 1.45;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn-primary,
+      .link-card {
+        transition: none;
+      }
+      .btn-primary:active:not(:disabled) {
+        transform: none;
+      }
     }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div class="brand">
-      <img src="icons/icon32.png" width="20" height="20" alt="OctoHeft" />
-      <span>OctoHeft Integration</span>
-    </div>
-    <span id="media-count" class="count-pill">0 streams</span>
-  </div>
+  <div class="shell">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon32.png" width="26" height="26" alt="OctoHeft" />
+        <div class="brand-text">
+          <span class="brand-title">OctoHeft Integration</span>
+          <span class="version-badge">v3.0.0</span>
+        </div>
+      </div>
+      <span id="link-count" class="count-pill">0 links</span>
+    </header>
 
-  <div class="octomedia-hero">
-    <div class="hero-title">
-      <span>OctoMedia Video Grabber</span>
-      <span class="quality-badge">4K / MKV / Audio</span>
-    </div>
-    <div id="tab-title" class="hero-tab-title">Inspecting active tab...</div>
-    <button type="button" id="btn-grab-page" class="btn-download">
-      Open Page in OctoMedia
-    </button>
-  </div>
+    <section class="companion-card" aria-label="OctoHeft Desktop Integration">
+      <div class="card-top">
+        <span class="card-title">Desktop Companion</span>
+        <span id="host-status" class="status-pill">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>Checking...</span>
+        </span>
+      </div>
 
-  <div class="section-label">Direct HTTP Streams</div>
-  <div id="media-container" class="media-list">
-    <div class="empty-state">No standalone HTTP streams detected on this tab. Use "Open Page in OctoMedia" above for YouTube or embedded players.</div>
+      <div class="tab-meta">
+        <div id="tab-title" class="tab-title">Inspecting active tab...</div>
+        <div id="tab-host" class="tab-host">—</div>
+      </div>
+
+      <div id="restricted-banner" class="restricted-banner" role="status">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <span>This site is not supported by the Chrome Web Store extension.</span>
+      </div>
+
+      <p id="companion-note" class="companion-note">
+        Browser file downloads are automatically accelerated by OctoHeft Desktop, or send the current HTTP/HTTPS link directly.
+      </p>
+
+      <button type="button" id="btn-send-url" class="btn-primary">
+        Send Current URL to OctoHeft
+      </button>
+    </section>
+
+    <div class="section-header">
+      <span class="section-label">Direct HTTP Links</span>
+    </div>
+
+    <div id="links-container" class="links-list">
+      <div class="empty-state">No direct downloadable HTTP links detected on this tab.</div>
+    </div>
   </div>
 
   <script src="popup.js"></script>

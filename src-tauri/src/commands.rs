@@ -688,6 +688,19 @@ pub fn detect_system_locale() -> String {
 }
 
 #[tauri::command]
+pub fn get_installer_language() -> Option<String> {
+    let exe_path = std::env::current_exe().ok()?;
+    let exe_dir = exe_path.parent()?;
+    let lang_file = exe_dir.join("install_lang.txt");
+    let raw = std::fs::read_to_string(lang_file).ok()?;
+    let code = raw.trim().to_ascii_lowercase();
+    match code.as_str() {
+        "en" | "fr" | "es" | "de" | "ru" | "zh" | "ar" => Some(code),
+        _ => None,
+    }
+}
+
+#[tauri::command]
 pub async fn start_split_media_download(
     video_url: String,
     audio_url: Option<String>,
@@ -1002,8 +1015,8 @@ pub async fn check_app_update() -> Result<crate::engine::updater::UpdateInfo, St
 }
 
 #[tauri::command]
-pub async fn install_app_update(download_url: String, app: AppHandle) -> Result<(), String> {
-    crate::engine::updater::install_update(download_url, app).await
+pub async fn install_app_update(app: AppHandle) -> Result<(), String> {
+    crate::engine::updater::install_update(app).await
 }
 
 #[tauri::command]

@@ -67,12 +67,47 @@ interface I18nContextValue {
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
 }
 
+const LANGUAGE_STORAGE_KEY = 'octoheft-language';
+const VALID_LANGUAGE_CODES: ReadonlySet<string> = new Set([
+  'en',
+  'fr',
+  'es',
+  'de',
+  'ar',
+  'ru',
+  'zh',
+]);
+
+function readStoredLanguage(): LanguageCode | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (!raw) return null;
+    const trimmed = raw.trim().toLowerCase();
+    return VALID_LANGUAGE_CODES.has(trimmed) ? (trimmed as LanguageCode) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredLanguage(code: LanguageCode): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, code);
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<LanguageCode>(() =>
-    normalizeLanguageCode(typeof navigator !== 'undefined' ? navigator.language : 'en')
-  );
+  const [language, setLanguageState] = useState<LanguageCode>(() => {
+    const stored = readStoredLanguage();
+    if (stored) return stored;
+    return normalizeLanguageCode(typeof navigator !== 'undefined' ? navigator.language : 'en');
+  });
 
   const dir = getLanguageDirection(language);
 
@@ -85,25 +120,63 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let active = true;
     let unlistenSettings: (() => void) | null = null;
 
-    invoke<AppSettings>('get_app_settings')
-      .then((settings) => {
-        if (active && settings?.language) {
-          setLanguageState(normalizeLanguageCode(settings.language));
+    const initLanguage = async () => {
+      const storedManualLang = readStoredLanguage();
+      if (storedManualLang) {
+        // User already has a saved language in localStorage — never overwrite it.
+        if (active) {
+          setLanguageState(storedManualLang);
         }
-      })
-      .catch(() => {
-        invoke<string>('detect_system_locale')
-          .then((loc) => {
-            if (active && loc) {
-              setLanguageState(normalizeLanguageCode(loc));
-            }
-          })
-          .catch(() => {});
-      });
+        return;
+      }
+
+      // First launch (no localStorage preference yet): check NSIS install_lang.txt first
+      try {
+        const installerLang = await invoke<string | null>('get_installer_language');
+        const cleaned = installerLang?.trim().toLowerCase() ?? '';
+        if (active && VALID_LANGUAGE_CODES.has(cleaned)) {
+          const code = cleaned as LanguageCode;
+          setLanguageState(code);
+          writeStoredLanguage(code);
+          invoke<AppSettings>('set_app_language', { language: code }).catch(() => {});
+          return;
+        }
+      } catch {
+        // Silently ignore in non-Tauri / dev environments
+      }
+
+      // Fallback when no installer language file exists (e.g. tauri dev or portable mode)
+      try {
+        const settings = await invoke<AppSettings>('get_app_settings');
+        if (active && settings?.language) {
+          const code = normalizeLanguageCode(settings.language);
+          setLanguageState(code);
+          writeStoredLanguage(code);
+          return;
+        }
+      } catch {
+        // Fallback to OS locale
+      }
+
+      try {
+        const loc = await invoke<string>('detect_system_locale');
+        if (active && loc) {
+          const code = normalizeLanguageCode(loc);
+          setLanguageState(code);
+          writeStoredLanguage(code);
+        }
+      } catch {
+        // Keep navigator.language fallback
+      }
+    };
+
+    initLanguage();
 
     listen<AppSettings>('settings-updated', (event) => {
       if (active && event.payload?.language) {
-        setLanguageState(normalizeLanguageCode(event.payload.language));
+        const normalized = normalizeLanguageCode(event.payload.language);
+        setLanguageState(normalized);
+        writeStoredLanguage(normalized);
       }
     })
       .then((unlisten) => {
@@ -120,6 +193,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const setLanguage = useCallback(async (next: LanguageCode) => {
     const normalized = normalizeLanguageCode(next);
     setLanguageState(normalized);
+    writeStoredLanguage(normalized);
     try {
       await invoke<AppSettings>('set_app_language', {
         language: normalized,

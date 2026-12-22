@@ -25,12 +25,18 @@ export default {
       },
       fontFamily: {
         sans: [
-          '"Segoe UI Variable"',
-          '"Segoe UI"',
+          '"Plus Jakarta Sans Variable"',
+          '"Plus Jakarta Sans"',
           'system-ui',
           '-apple-system',
-          'BlinkMacSystemFont',
           'sans-serif',
+        ],
+        mono: [
+          '"JetBrains Mono Variable"',
+          '"JetBrains Mono"',
+          'ui-monospace',
+          'SFMono-Regular',
+          'monospace',
         ],
       },
     },

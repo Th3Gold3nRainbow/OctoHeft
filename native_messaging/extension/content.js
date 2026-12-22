@@ -1,7 +1,35 @@
-// OctoHeft Floating Video Grabber Content Script (Clean OctoMedia Handoff)
+// OctoHeft Direct HTTP Link Helper Content Script (Strictly excludes restricted domains)
 
 (function () {
-  const OVERLAY_CLASS = "octoheft-video-overlay-btn";
+  const RESTRICTED_DOMAINS = [
+    "youtube.com",
+    "youtu.be",
+    "googlevideo.com",
+    "youtube-nocookie.com"
+  ];
+
+  function isHttpUrl(value) {
+    return typeof value === "string" && /^https?:\/\//i.test(value.trim());
+  }
+
+  function isRestrictedDomain(url) {
+    if (!isHttpUrl(url)) return false;
+    try {
+      const hostname = new URL(url.trim()).hostname.toLowerCase();
+      return RESTRICTED_DOMAINS.some(
+        (domain) => hostname === domain || hostname.endsWith(`.${domain}`)
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Strictly do nothing on restricted domains
+  if (isRestrictedDomain(window.location.href)) {
+    return;
+  }
+
+  const OVERLAY_CLASS = "octoheft-direct-overlay-btn";
   const VISIBLE_CLASS = "octoheft-visible";
   const HOVER_LOCK_CLASS = "octoheft-hover-lock";
   const SENDING_CLASS = "octoheft-sending";
@@ -15,57 +43,33 @@
   function cleanPageTitle() {
     return (
       String(document.title || "")
-        .replace(/\s*-\s*YouTube\s*$/i, "")
         .replace(/[\\/:*?"<>|]/g, "_")
         .replace(/\s+/g, " ")
-        .trim() || "video"
+        .trim() || "download"
     );
   }
 
-  function canonicalizePageUrl() {
-    const rawHref = String(window.location.href || "").trim();
-    try {
-      const parsed = new URL(rawHref);
-      const host = parsed.hostname.toLowerCase();
-      if (
-        host === "youtube.com" ||
-        host.endsWith(".youtube.com") ||
-        host === "youtube-nocookie.com" ||
-        host.endsWith(".youtube-nocookie.com") ||
-        host === "youtu.be"
-      ) {
-        const parts = parsed.pathname.split("/").filter(Boolean);
-        let videoId = parsed.searchParams.get("v") || "";
-        if (!videoId && (parts[0] === "shorts" || parts[0] === "embed" || parts[0] === "live")) {
-          videoId = parts[1] || "";
-        }
-        if (!videoId && host === "youtu.be") {
-          videoId = parts[0] || "";
-        }
-        if (videoId) {
-          return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
-        }
-      }
-    } catch (_) {}
-    return rawHref;
+  function resolveDirectHttpSource(mediaElement) {
+    const candidate =
+      mediaElement.currentSrc ||
+      mediaElement.src ||
+      (mediaElement.querySelector("source") && mediaElement.querySelector("source").src) ||
+      "";
+    if (!isHttpUrl(candidate) || isRestrictedDomain(candidate)) {
+      return "";
+    }
+    return candidate.trim();
   }
 
   function defaultButtonContent() {
     return `
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
       </svg>
-      <span>Download Video</span>
+      <span>Download with OctoHeft</span>
     `;
-  }
-
-  function resolvePlayerContainer(mediaElement) {
-    return (
-      mediaElement.closest("#movie_player") ||
-      mediaElement.closest("#shorts-player") ||
-      mediaElement.closest(".html5-video-player") ||
-      mediaElement.parentElement
-    );
   }
 
   function detachExistingState(state) {
@@ -83,7 +87,10 @@
   }
 
   function createOverlayButton(mediaElement) {
-    const targetContainer = resolvePlayerContainer(mediaElement);
+    const directUrl = resolveDirectHttpSource(mediaElement);
+    if (!directUrl) return;
+
+    const targetContainer = mediaElement.parentElement;
     if (!targetContainer) return;
 
     const existing = attachedState.get(mediaElement);
@@ -98,7 +105,6 @@
       detachExistingState(existing);
     }
 
-    // Avoid duplicate overlay widgets inside the same player container
     const staleBtn = targetContainer.querySelector(`:scope > .${OVERLAY_CLASS}`);
     if (staleBtn && (!existing || existing.btn !== staleBtn)) {
       staleBtn.remove();
@@ -110,7 +116,7 @@
     btn.type = "button";
     btn.className = OVERLAY_CLASS;
     btn.innerHTML = defaultButtonContent();
-    btn.title = "Open in OctoMedia Video Grabber";
+    btn.title = "Send direct HTTP link to OctoHeft";
 
     let hideTimer = null;
     let buttonHovered = false;
@@ -168,7 +174,7 @@
       setTimeout(() => {
         btn.classList.remove(ERROR_CLASS, SUCCESS_CLASS);
         btn.innerHTML = defaultButtonContent();
-      }, 3000);
+      }, 2800);
     };
 
     const onBtnClick = (e) => {
@@ -176,59 +182,47 @@
       e.stopPropagation();
       enforceVisible();
 
-      const candidateSrc =
-        mediaElement.currentSrc ||
-        mediaElement.src ||
-        (mediaElement.querySelector("source") && mediaElement.querySelector("source").src) ||
-        "";
+      const freshUrl = resolveDirectHttpSource(mediaElement);
+      if (!freshUrl) {
+        showFeedback(true, "Direct HTTP link unavailable");
+        return;
+      }
 
       btn.classList.add(SENDING_CLASS);
-      btn.textContent = "Opening OctoMedia...";
+      btn.textContent = "Sending to OctoHeft...";
 
       chrome.runtime.sendMessage(
         {
-          type: "GRAB_VIDEO",
-          pageUrl: canonicalizePageUrl(),
+          type: "SEND_DIRECT_URL",
+          url: freshUrl,
           referrer: window.location.href,
-          pageTitle: cleanPageTitle(),
-          candidateSrc: candidateSrc.startsWith("http") ? candidateSrc : ""
+          title: cleanPageTitle()
         },
         (res) => {
           setTimeout(() => {
             if (chrome.runtime.lastError || !res || res.success === false) {
-              if (res && res.error) {
-                btn.title = res.error;
-              } else if (chrome.runtime.lastError && chrome.runtime.lastError.message) {
-                btn.title = chrome.runtime.lastError.message;
-              }
-              showFeedback(true, "! Host Missing");
+              btn.title =
+                (res && res.error) ||
+                (chrome.runtime.lastError && chrome.runtime.lastError.message) ||
+                "OctoHeft desktop host unavailable";
+              showFeedback(true, "OctoHeft Unavailable");
               return;
             }
-            showFeedback(false, "✓ Opened in OctoMedia");
-          }, 150);
+            showFeedback(false, "Sent to OctoHeft");
+          }, 120);
         }
       );
     };
 
-    // Anchor cleanly relative to #movie_player or direct parent container
     const computedPos = window.getComputedStyle(targetContainer).position;
     if (computedPos === "static") {
       targetContainer.style.position = "relative";
     }
     targetContainer.appendChild(btn);
 
-    // Track hover across both container (#movie_player) and video canvas with 800ms grace period
     targetContainer.addEventListener("mouseenter", onContainerEnter, { passive: true });
     targetContainer.addEventListener("mousemove", onContainerMove, { passive: true });
     targetContainer.addEventListener("mouseleave", onContainerLeave, { passive: true });
-
-    if (targetContainer !== mediaElement && targetContainer !== mediaElement.parentElement) {
-      mediaElement.addEventListener("mouseenter", onContainerEnter, { passive: true });
-      mediaElement.addEventListener("mousemove", onContainerMove, { passive: true });
-      mediaElement.addEventListener("mouseleave", onContainerLeave, { passive: true });
-    }
-
-    // Lock hover + prevent player controls from swallowing clicks/hovers
     btn.addEventListener("mouseenter", onBtnMouseEnter);
     btn.addEventListener("mouseleave", onBtnMouseLeave);
     btn.addEventListener("mouseover", stopBubble);
@@ -240,9 +234,6 @@
       targetContainer.removeEventListener("mouseenter", onContainerEnter);
       targetContainer.removeEventListener("mousemove", onContainerMove);
       targetContainer.removeEventListener("mouseleave", onContainerLeave);
-      mediaElement.removeEventListener("mouseenter", onContainerEnter);
-      mediaElement.removeEventListener("mousemove", onContainerMove);
-      mediaElement.removeEventListener("mouseleave", onContainerLeave);
       btn.removeEventListener("mouseenter", onBtnMouseEnter);
       btn.removeEventListener("mouseleave", onBtnMouseLeave);
       btn.removeEventListener("mouseover", stopBubble);
@@ -264,20 +255,23 @@
     });
   }
 
-  function scanMediaElements() {
-    const videos = document.querySelectorAll("video");
-    videos.forEach((v) => {
-      const rect = v.getBoundingClientRect();
+  function scanDirectElements() {
+    if (isRestrictedDomain(window.location.href)) return;
+    const elements = document.querySelectorAll("video[src], video source[src]");
+    elements.forEach((node) => {
+      const videoEl = node.tagName === "VIDEO" ? node : node.closest("video");
+      if (!videoEl) return;
+      const rect = videoEl.getBoundingClientRect();
       if (rect.width > 150 && rect.height > 100) {
-        createOverlayButton(v);
+        createOverlayButton(videoEl);
       }
     });
   }
 
-  scanMediaElements();
+  scanDirectElements();
 
   const observer = new MutationObserver(() => {
-    scanMediaElements();
+    scanDirectElements();
   });
 
   if (document.body) {
@@ -286,13 +280,8 @@
     document.addEventListener("DOMContentLoaded", () => {
       if (document.body) {
         observer.observe(document.body, { childList: true, subtree: true });
-        scanMediaElements();
+        scanDirectElements();
       }
     });
   }
-
-  // Re-attach overlay smoothly during YouTube SPA navigation transitions
-  window.addEventListener("yt-navigate-finish", () => {
-    setTimeout(scanMediaElements, 300);
-  });
 })();

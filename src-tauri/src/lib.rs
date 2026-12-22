@@ -79,6 +79,7 @@ pub fn run() {
     let pending_for_pipe = pending_grab.clone();
     let scheduler_for_setup = scheduler.clone();
     let clipboard_for_setup = clipboard_monitor.clone();
+    let storage_dir_for_setup = runtime_paths.storage_dir.clone();
     let initial_lang_for_tray = initial_settings.language.clone();
 
     tauri::Builder::default()
@@ -123,6 +124,7 @@ pub fn run() {
                 app.handle().clone(),
             );
             clipboard_for_setup.start_watcher(settings_for_clipboard, app.handle().clone());
+            ShellIntegration::ensure_chromium_manifest_origins_synced(&storage_dir_for_setup);
             ShellIntegration::start_global_hotkey_listener(app.handle().clone());
 
             if std::env::args().any(|a| a == "--minimized" || a == "--autostart") {
@@ -183,6 +185,7 @@ pub fn run() {
             commands::set_app_language,
             commands::pick_download_folder,
             commands::detect_system_locale,
+            commands::get_installer_language,
             commands::get_diagnostic_logs,
             commands::clear_diagnostic_logs,
             commands::export_diagnostic_logs,

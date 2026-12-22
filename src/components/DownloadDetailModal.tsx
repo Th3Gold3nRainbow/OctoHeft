@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AntivirusScanResult, DownloadTask, HashVerificationResult } from '../types';
 import { formatBytes, formatEta, formatSpeed } from '../utils';
 import { SpeedGraph } from './SpeedGraph';
+import { handleDelegatedSpotlightMove } from '../utils/spotlight';
 import { useI18n } from '../i18n';
 import {
   X,
@@ -14,6 +15,7 @@ import {
   Shield,
   CheckCircle2,
   AlertCircle,
+  Info,
   Copy,
   Loader2,
   Film,
@@ -146,9 +148,10 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
   const handleComputeHash = async () => {
     setHashing(true);
     try {
+      const trimmedExpected = expectedHash.trim();
       const res = await invoke<HashVerificationResult>('verify_file_hash', {
         path: task.save_path,
-        expectedHash: expectedHash.trim() || null,
+        expectedHash: trimmedExpected.length > 0 ? trimmedExpected : null,
       });
       setHashResult(res);
     } catch (err) {
@@ -157,6 +160,19 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
       setHashing(false);
     }
   };
+
+  // Live checksum comparison status derived from computed hashes + current expectedHash input
+  const normalizedExpectedHash = expectedHash.trim().toLowerCase();
+  const hashVerificationStatus: 'none' | 'match' | 'mismatch' = (() => {
+    if (!hashResult || normalizedExpectedHash.length === 0) {
+      return 'none';
+    }
+    const computedSha256 = (hashResult.computed_sha256 || '').trim().toLowerCase();
+    const computedMd5 = (hashResult.computed_md5 || '').trim().toLowerCase();
+    return normalizedExpectedHash === computedSha256 || normalizedExpectedHash === computedMd5
+      ? 'match'
+      : 'mismatch';
+  })();
 
   const handleScanAntivirus = async () => {
     setScanning(true);
@@ -182,29 +198,32 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 dark:bg-black/60 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 dark:bg-black/65 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="download-detail-title"
     >
-      <div className="card-surface w-full max-w-3xl rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-2xl shadow-slate-900/15 dark:shadow-black/50 flex flex-col max-h-[90vh] overflow-hidden">
+      <div
+        onMouseMove={handleDelegatedSpotlightMove}
+        className="octoheft-modal-glass w-full max-w-3xl rounded-2xl border backdrop-blur-xl flex flex-col max-h-[90vh] overflow-hidden"
+      >
         {/* Header */}
-        <div className="octoheft-subcard flex items-center justify-between border-b border-slate-200 dark:border-slate-700 px-6 py-4 bg-slate-50/90 dark:bg-slate-900/90">
+        <div className="octoheft-subcard flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] px-6 py-4 bg-slate-50/85 dark:bg-transparent">
           <div className="flex items-center gap-3 overflow-hidden min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-950/80 text-sky-700 dark:text-cyan-300 border border-sky-200 dark:border-cyan-500/40">
+            <div className="octoheft-accent-pill flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border">
               <Activity className="h-5 w-5" />
             </div>
             <div className="overflow-hidden min-w-0">
               <div className="flex items-center gap-2">
                 <h2
                   id="download-detail-title"
-                  className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate"
+                  className="text-base font-sans font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-100 truncate"
                 >
                   {task.file_name}
                 </h2>
                 {getStatusBadge()}
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate font-mono mt-0.5" dir="ltr">
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate font-sans mt-0.5" dir="ltr">
                 {task.url}
               </p>
             </div>
@@ -213,20 +232,20 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0 ms-2"
+            className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-all duration-150 active:scale-[0.98] shrink-0 ms-2"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Tab Navigation */}
-        <div className="octoheft-subcard flex border-b border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/70 px-6 gap-2 text-xs">
+        <div className="octoheft-subcard flex border-b border-slate-200 dark:border-white/[0.08] bg-slate-50/60 dark:bg-black/15 px-6 gap-2 text-xs">
           <button
             type="button"
             onClick={() => setActiveTab('segments')}
             className={`py-2.5 px-3 font-medium border-b-2 flex items-center gap-1.5 transition-colors ${
               activeTab === 'segments'
-                ? 'border-sky-600 dark:border-cyan-400 text-sky-700 dark:text-cyan-300 font-semibold'
+                ? 'octoheft-accent-tab-active font-semibold'
                 : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -237,7 +256,7 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
             onClick={() => setActiveTab('integrity')}
             className={`py-2.5 px-3 font-medium border-b-2 flex items-center gap-1.5 transition-colors ${
               activeTab === 'integrity'
-                ? 'border-sky-600 dark:border-cyan-400 text-sky-700 dark:text-cyan-300 font-semibold'
+                ? 'octoheft-accent-tab-active font-semibold'
                 : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -248,13 +267,13 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
             onClick={() => setActiveTab('media')}
             className={`py-2.5 px-3 font-medium border-b-2 flex items-center gap-1.5 transition-colors ${
               activeTab === 'media'
-                ? 'border-indigo-600 dark:border-indigo-400 text-indigo-700 dark:text-indigo-300 font-semibold'
+                ? 'octoheft-accent-tab-active font-semibold'
                 : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Film className="h-3.5 w-3.5" /> {t('detailModal.tabMedia')}
             {task.media_info?.video_resolution && (
-              <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/40">
+              <span className="octoheft-accent-pill px-1.5 py-0.2 rounded text-[10px] font-sans tabular-nums font-bold border">
                 {task.media_info.video_resolution}
               </span>
             )}
@@ -292,9 +311,9 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
             )}
 
             {/* Signature IDM Segment Chunk Bar */}
-            <div className="octoheft-subcard rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 p-4">
-              <div className="flex justify-between items-center text-xs text-slate-700 dark:text-slate-200 mb-2 font-mono">
-                <span className="accent-neon font-semibold text-sky-800 dark:text-cyan-300">
+            <div className="octoheft-subcard rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/80 dark:bg-slate-800/80 p-4">
+              <div className="flex justify-between items-center text-xs text-slate-700 dark:text-slate-200 mb-2 font-sans tabular-nums">
+                <span className="accent-neon font-semibold">
                   {t('detailModal.overallProgress', { percent: percentage })}
                 </span>
                 <span>
@@ -351,59 +370,59 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
             {/* IDM Two-Column Metrics Grid & Live Speed Graph */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700">
+                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-white/[0.08]">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">{t('detailModal.fileSize')}</span>
-                  <span className="text-sm font-bold font-mono text-slate-900 dark:text-slate-100 mt-0.5 block">
+                  <span className="text-sm font-bold font-sans tabular-nums text-slate-900 dark:text-slate-100 mt-0.5 block">
                     {formatBytes(task.total_size)}
                   </span>
                 </div>
 
-                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700">
+                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-white/[0.08]">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">{t('detailModal.downloaded')}</span>
-                  <span className="text-sm font-bold font-mono text-slate-900 dark:text-slate-100 mt-0.5 block">
+                  <span className="text-sm font-bold font-sans tabular-nums text-slate-900 dark:text-slate-100 mt-0.5 block">
                     {formatBytes(task.downloaded_bytes)}{' '}
-                    <span className="text-sky-700 dark:text-cyan-300 text-xs">({percentage}%)</span>
+                    <span className="octoheft-accent-primary text-xs">({percentage}%)</span>
                   </span>
                 </div>
 
-                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700">
+                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-white/[0.08]">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
                     {t('detailModal.currentSpeed')}
                   </span>
-                  <span className="accent-neon inline-block min-w-[84px] text-sm font-bold font-mono tabular-nums text-sky-700 dark:text-cyan-300 mt-0.5">
+                  <span className="accent-neon inline-block min-w-[84px] text-sm font-bold font-sans tabular-nums mt-0.5">
                     {formatSpeed(task.speed, language)}
                   </span>
                 </div>
 
-                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700">
+                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-white/[0.08]">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
                     {t('detailModal.timeRemaining')}
                   </span>
-                  <span className="text-sm font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-0.5 block">
+                  <span className="text-sm font-bold font-sans tabular-nums text-slate-900 dark:text-slate-100 mt-0.5 block">
                     {isCompleted ? '0s' : formatEta(task.eta_seconds)}
                   </span>
                 </div>
 
-                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700">
+                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-white/[0.08]">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
                     {t('detailModal.resumeCapability')}
                   </span>
                   <span
                     className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                       task.supports_range
-                        ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/40'
-                        : 'bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40'
+                        ? 'bg-emerald-500/[0.10] text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                        : 'bg-amber-500/[0.10] text-amber-800 dark:text-amber-300 border border-amber-500/25'
                     }`}
                   >
                     {task.supports_range ? t('detailModal.resumeYes') : t('detailModal.resumeNo')}
                   </span>
                 </div>
 
-                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700">
+                <div className="octoheft-subcard p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-white/[0.08]">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
                     {t('detailModal.parallelStreams')}
                   </span>
-                  <span className="text-sm font-bold font-mono text-slate-900 dark:text-slate-100 mt-0.5 block">
+                  <span className="text-sm font-bold font-sans tabular-nums text-slate-900 dark:text-slate-100 mt-0.5 block">
                     {t('detailModal.connectionsCount', {
                       count: segments.length || task.connections,
                     })}
@@ -411,14 +430,14 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
                 </div>
               </div>
 
-              <SpeedGraph data={speedHistory} />
+              <SpeedGraph data={speedHistory} isActive={isDownloading} />
             </div>
 
             {/* Parallel Segment Visualizer */}
             <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5 flex items-center justify-between">
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400 mb-2.5 flex items-center justify-between">
                 <span>{t('detailModal.activeWorkers')}</span>
-                <span className="font-mono text-slate-600 dark:text-slate-300">
+                <span className="font-sans tabular-nums text-slate-600 dark:text-slate-300">
                   {t('detailModal.workersCompleted', {
                     done: segments.filter((s) => s.status === 'completed').length,
                     total: segments.length,
@@ -528,27 +547,31 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
         {/* Tab 2: Integrity & Antivirus Scanner */}
         {activeTab === 'integrity' && (
           <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
-            <div className="octoheft-subcard p-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-4">
-              <div className="flex items-center justify-between gap-2">
+            <div className="octoheft-subcard octoheft-spotlight-card p-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/[0.08] space-y-4">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  <h3 className="text-sm font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-100">
                     {t('detailModal.cryptoTitle')}
                   </h3>
-                  <p className="text-slate-600 dark:text-slate-300 text-[11px]">{t('detailModal.cryptoSubtitle')}</p>
+                  <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">{t('detailModal.cryptoSubtitle')}</p>
                 </div>
                 <button
                   type="button"
                   onClick={handleComputeHash}
                   disabled={hashing}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 text-white hover:bg-sky-800 dark:hover:bg-sky-600 border border-transparent dark:border-cyan-400/30 disabled:opacity-50 transition-colors flex items-center gap-1.5"
+                  className="octoheft-btn-accent px-3.5 py-2 rounded-lg text-xs font-semibold border disabled:opacity-55 transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 shrink-0"
                 >
                   {hashing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                   <span>{t('detailModal.computeHashes')}</span>
                 </button>
               </div>
 
+              {hashing && (
+                <div className="octoheft-scan-progress-bar h-1 w-full rounded-full" role="progressbar" aria-label={t('detailModal.computeHashes')} />
+              )}
+
               <div>
-                <label htmlFor="expected-hash-input" className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                <label htmlFor="expected-hash-input" className="block text-slate-700 dark:text-slate-300 font-medium mb-1.5">
                   {t('detailModal.expectedHashLabel')}
                 </label>
                 <input
@@ -560,71 +583,72 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
                   placeholder={t('detailModal.expectedHashPlaceholder')}
                   value={expectedHash}
                   onChange={(e) => setExpectedHash(e.target.value)}
-                  className="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 font-mono focus:border-sky-600 dark:focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  className="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-white/[0.10] px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/20 transition-colors"
                 />
               </div>
 
               {hashResult && (
-                <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-700">
-                  {hashResult.is_match !== undefined && (
-                    <div
-                      className={`p-2.5 rounded-lg border flex items-center gap-2 ${
-                        hashResult.is_match
-                          ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-200 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-300'
-                          : 'bg-rose-50 dark:bg-rose-950/70 border-rose-200 dark:border-rose-500/40 text-rose-800 dark:text-rose-200'
-                      }`}
-                    >
-                      {hashResult.is_match ? (
-                        <>
-                          <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span className="font-semibold">{t('detailModal.hashMatch')}</span>
-                        </>
-                      ) : (
-                        <>
-                          <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                          <span className="font-semibold">{t('detailModal.hashMismatch')}</span>
-                        </>
-                      )}
+                <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-white/[0.08]">
+                  {hashVerificationStatus === 'match' && (
+                    <div className="p-2.5 rounded-xl border flex items-center gap-2.5 bg-emerald-500/[0.09] dark:bg-emerald-500/[0.11] border-emerald-500/25 text-emerald-800 dark:text-emerald-300">
+                      <span className="octoheft-status-dot-completed h-2 w-2 rounded-full shrink-0" aria-hidden="true" />
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span className="font-semibold">{t('detailModal.hashMatch')}</span>
+                    </div>
+                  )}
+
+                  {hashVerificationStatus === 'mismatch' && (
+                    <div className="p-2.5 rounded-xl border flex items-center gap-2.5 bg-rose-500/[0.09] dark:bg-rose-500/[0.12] border-rose-500/25 text-rose-800 dark:text-rose-200">
+                      <span className="octoheft-status-dot-error h-2 w-2 rounded-full shrink-0" aria-hidden="true" />
+                      <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                      <span className="font-semibold">{t('detailModal.hashMismatch')}</span>
+                    </div>
+                  )}
+
+                  {hashVerificationStatus === 'none' && (
+                    <div className="p-2.5 rounded-xl border flex items-center gap-2 bg-slate-100/80 dark:bg-white/[0.04] border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-300">
+                      <Info className="h-4 w-4 octoheft-accent-primary shrink-0" aria-hidden="true" />
+                      <span>{t('detailModal.hashesComputedNeutral')}</span>
                     </div>
                   )}
 
                   <div className="space-y-2">
-                    <div className="octoheft-subcard flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                    <div className="octoheft-subcard flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08]">
                       <div className="overflow-hidden me-2">
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase block">
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-[0.06em] block">
                           SHA-256
                         </span>
-                        <span className="font-mono text-slate-800 dark:text-slate-200 truncate block select-all" dir="ltr">
+                        <span className="font-mono text-slate-800 dark:text-slate-200 truncate block select-all mt-0.5" dir="ltr">
                           {hashResult.computed_sha256}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => copyToClipboard(hashResult.computed_sha256, 'sha256')}
-                        className="text-slate-600 dark:text-slate-300 hover:text-sky-700 dark:hover:text-cyan-300 p-1 text-[10px] font-mono flex items-center gap-1 shrink-0"
+                        className="octoheft-accent-pill px-2 py-1 rounded-md border text-[10.5px] font-sans font-medium flex items-center gap-1 shrink-0 transition-all active:scale-[0.97]"
                       >
-                        <Copy className="h-3.5 w-3.5" />
+                        <Copy className="h-3 w-3" />
                         <span>
                           {copiedHash === 'sha256' ? t('detailModal.copied') : t('detailModal.copy')}
                         </span>
                       </button>
                     </div>
 
-                    <div className="octoheft-subcard flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                    <div className="octoheft-subcard flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08]">
                       <div className="overflow-hidden me-2">
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase block">
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-[0.06em] block">
                           MD5
                         </span>
-                        <span className="font-mono text-slate-800 dark:text-slate-200 truncate block select-all" dir="ltr">
+                        <span className="font-mono text-slate-800 dark:text-slate-200 truncate block select-all mt-0.5" dir="ltr">
                           {hashResult.computed_md5}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => copyToClipboard(hashResult.computed_md5, 'md5')}
-                        className="text-slate-600 dark:text-slate-300 hover:text-sky-700 dark:hover:text-cyan-300 p-1 text-[10px] font-mono flex items-center gap-1 shrink-0"
+                        className="octoheft-accent-pill px-2 py-1 rounded-md border text-[10.5px] font-sans font-medium flex items-center gap-1 shrink-0 transition-all active:scale-[0.97]"
                       >
-                        <Copy className="h-3.5 w-3.5" />
+                        <Copy className="h-3 w-3" />
                         <span>
                           {copiedHash === 'md5' ? t('detailModal.copied') : t('detailModal.copy')}
                         </span>
@@ -635,31 +659,40 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
               )}
             </div>
 
-            <div className="octoheft-subcard p-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+            <div className="octoheft-subcard octoheft-spotlight-card p-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/[0.08] space-y-3">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                    <Shield className="h-4 w-4 text-indigo-600 dark:text-indigo-400" /> {t('detailModal.defenderTitle')}
+                  <h3 className="text-sm font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                    <Shield className={`h-4 w-4 octoheft-accent-primary ${scanning ? 'animate-pulse motion-reduce:animate-none' : ''}`} />
+                    <span>{t('detailModal.defenderTitle')}</span>
                   </h3>
-                  <p className="text-slate-600 dark:text-slate-300 text-[11px]">{t('detailModal.defenderSubtitle')}</p>
+                  <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">{t('detailModal.defenderSubtitle')}</p>
                 </div>
                 <button
                   type="button"
                   onClick={handleScanAntivirus}
                   disabled={scanning}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors flex items-center gap-1.5"
+                  className="octoheft-subcard px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-white/[0.05] text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-white/[0.12] hover:border-[var(--accent-border)] hover:bg-slate-100/80 dark:hover:bg-white/[0.09] disabled:opacity-55 transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 shrink-0"
                 >
-                  {scanning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                  {scanning ? (
+                    <Loader2 className="h-3.5 w-3.5 octoheft-accent-primary animate-spin" />
+                  ) : (
+                    <Shield className="h-3.5 w-3.5 octoheft-accent-primary" />
+                  )}
                   <span>{t('detailModal.scanWithDefender')}</span>
                 </button>
               </div>
 
+              {scanning && (
+                <div className="octoheft-scan-progress-bar h-1 w-full rounded-full" role="progressbar" aria-label={t('detailModal.scanWithDefender')} />
+              )}
+
               {scanResult && (
                 <div
-                  className={`p-3 rounded-lg border flex items-start gap-2.5 ${
+                  className={`p-3 rounded-xl border flex items-start gap-2.5 ${
                     scanResult.is_clean
-                      ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-200 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-300'
-                      : 'bg-rose-50 dark:bg-rose-950/70 border-rose-200 dark:border-rose-500/40 text-rose-800 dark:text-rose-200'
+                      ? 'bg-emerald-500/[0.09] dark:bg-emerald-500/[0.11] border-emerald-500/25 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-rose-500/[0.09] dark:bg-rose-500/[0.12] border-rose-500/25 text-rose-800 dark:text-rose-200'
                   }`}
                 >
                   {scanResult.is_clean ? (
@@ -794,20 +827,20 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
         })()}
 
         {/* Footer Actions */}
-        <div className="octoheft-subcard flex items-center justify-between border-t border-slate-200 dark:border-slate-700 px-6 py-3.5 bg-slate-50/90 dark:bg-slate-900/90">
+        <div className="octoheft-subcard flex items-center justify-between border-t border-slate-200 dark:border-white/[0.08] px-6 py-3.5 bg-slate-50/85 dark:bg-transparent">
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => onOpenFile(task.save_path)}
               disabled={!isCompleted}
-              className="octoheft-subcard flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+              className="octoheft-subcard flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/[0.08] hover:border-[var(--accent-border)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
             >
-              <ExternalLink className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-400" /> {t('detailModal.openFile')}
+              <ExternalLink className="h-3.5 w-3.5 octoheft-accent-primary" /> {t('detailModal.openFile')}
             </button>
             <button
               type="button"
               onClick={() => onOpenFolder(task.save_path)}
-              className="octoheft-subcard flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+              className="octoheft-subcard flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/[0.08] hover:border-amber-400/40 transition-colors"
             >
               <Folder className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" /> {t('detailModal.openFolder')}
             </button>
@@ -818,7 +851,7 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onPause(task.id)}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40 hover:bg-amber-100 dark:hover:bg-amber-900/70 transition-colors"
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/[0.10] text-amber-800 dark:text-amber-300 border border-amber-500/25 hover:bg-amber-500/[0.18] transition-colors"
               >
                 <Pause className="h-3.5 w-3.5" /> {t('detailModal.pause')}
               </button>
@@ -826,7 +859,7 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onResume(task.id)}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 text-white hover:bg-sky-800 dark:hover:bg-sky-600 border border-transparent dark:border-cyan-400/30 transition-colors"
+                className="octoheft-btn-accent flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold border transition-all active:scale-[0.98]"
               >
                 <Play className="h-3.5 w-3.5" /> {t('detailModal.resume')}
               </button>
@@ -836,7 +869,7 @@ export const DownloadDetailModal: React.FC<DownloadDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onCancelTask(task.id)}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-900/70 transition-colors"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-500/[0.09] border border-rose-500/25 hover:bg-rose-500/[0.16] transition-colors"
               >
                 <Ban className="h-3.5 w-3.5" /> {t('detailModal.cancelDownload')}
               </button>

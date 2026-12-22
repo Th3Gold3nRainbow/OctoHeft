@@ -10,12 +10,12 @@ import {
   DownloadTask,
   AddDownloadRequest,
   QueueConfig,
-  BrowserIntegrationReport,
   VideoGrabberPayload,
   UpdateInfo,
 } from './types';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
+import { useWindowMaximized } from './components/WindowControls';
 import { DownloadTable } from './components/DownloadTable';
 import { VideoDownloaderAddon } from './components/VideoDownloaderAddon';
 import { AddDownloadModal } from './components/AddDownloadModal';
@@ -25,14 +25,23 @@ import { SchedulerModal } from './components/SchedulerModal';
 import { ZipPreviewModal } from './components/ZipPreviewModal';
 import { SettingsModal } from './components/SettingsModal';
 import { BrowserIntegrationModal } from './components/BrowserIntegrationModal';
+import {
+  ExtensionWelcomeModal,
+  hasSeenExtensionWelcome,
+} from './components/ExtensionWelcomeModal';
 import { UpdateModal } from './components/UpdateModal';
+import { DragDropOverlay } from './components/DragDropOverlay';
+import { DownloadInspectorDrawer } from './components/DownloadInspectorDrawer';
+import { FloatingSelectionDock } from './components/FloatingSelectionDock';
 
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useI18n } from './i18n';
 import { useTheme } from './hooks/useTheme';
+import { useToast } from './context/ToastContext';
 import { playCompletionChime } from './utils';
+import { fetchAppVersion, isVersionNewer } from './utils/version';
 
 function normalizeTask(raw: DownloadTask): DownloadTask {
   return {
@@ -56,6 +65,8 @@ function normalizeTask(raw: DownloadTask): DownloadTask {
 export const App: React.FC = () => {
   const { t } = useI18n();
   const { theme, cycleTheme } = useTheme();
+  const { toast } = useToast();
+  const isWindowMaximized = useWindowMaximized();
   const [tasks, setTasks] = useState<DownloadTask[]>([]);
   const [queues, setQueues] = useState<QueueConfig[]>([]);
   const [appSettings, setAppSettings] = useState<AppSettings>({
@@ -88,7 +99,9 @@ export const App: React.FC = () => {
   const [zipPreviewUrl, setZipPreviewUrl] = useState('');
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [isBrowserModalOpen, setIsBrowserModalOpen] = useState(false);
+  const [isExtensionWelcomeOpen, setIsExtensionWelcomeOpen] = useState(false);
   const [inspectingTaskId, setInspectingTaskId] = useState<string | null>(null);
+  const [drawerTaskId, setDrawerTaskId] = useState<string | null>(null);
   const [openWhenFinishedIds, setOpenWhenFinishedIds] = useState<Record<string, boolean>>({});
   const [autoCloseOnFinish, setAutoCloseOnFinish] = useState<boolean>(false);
   const [diskStats, setDiskStats] = useState<DiskSpaceStats | null>(null);
@@ -97,12 +110,24 @@ export const App: React.FC = () => {
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(() => new Set());
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [justCompletedIds, setJustCompletedIds] = useState<Set<string>>(() => new Set());
 
   const initialTasksLoadedRef = useRef(false);
   const grabSeqRef = useRef(0);
   const prevStatusMapRef = useRef<Map<string, DownloadStatus>>(new Map());
   const handledCompletionIdsRef = useRef<Set<string>>(new Set());
+  const completionSheenTimersRef = useRef<Map<string, number>>(new Map());
   const sessionTrackerRef = useRef<Map<string, { baseline: number; peak: number }>>(new Map());
+
+  useEffect(() => {
+    const timers = completionSheenTimersRef.current;
+    return () => {
+      for (const id of timers.values()) {
+        window.clearTimeout(id);
+      }
+      timers.clear();
+    };
+  }, []);
 
   const refreshDiskStats = useCallback(async (overrideDir?: string) => {
     try {
@@ -233,20 +258,33 @@ export const App: React.FC = () => {
       })
       .catch(() => {});
 
-    invoke<BrowserIntegrationReport>('get_browser_integration_status')
-      .then((report) => {
-        if (active && report && !report.onboarding_completed) {
-          setIsBrowserModalOpen(true);
+    let welcomePromptTimer: number | null = null;
+    if (!hasSeenExtensionWelcome()) {
+      welcomePromptTimer = window.setTimeout(() => {
+        if (active) {
+          setIsExtensionWelcomeOpen(true);
         }
-      })
-      .catch(console.error);
+      }, 400);
+    }
 
     const checkForUpdates = () => {
-      invoke<UpdateInfo>('check_app_update')
-        .then((info) => {
-          if (active && info) {
-            setUpdateInfo(info);
-          }
+      Promise.all([
+        invoke<UpdateInfo>('check_app_update'),
+        fetchAppVersion(),
+      ])
+        .then(([info, runtimeVersion]) => {
+          if (!active || !info) return;
+          // Strict anti-loop SemVer guard: only mark available when remote > current
+          const effectiveCurrent = info.current_version || runtimeVersion;
+          const trulyNewer =
+            Boolean(info.available) &&
+            isVersionNewer(info.latest_version, effectiveCurrent) &&
+            isVersionNewer(info.latest_version, runtimeVersion);
+          setUpdateInfo({
+            ...info,
+            current_version: effectiveCurrent,
+            available: trulyNewer,
+          });
         })
         .catch(() => {});
     };
@@ -464,6 +502,7 @@ export const App: React.FC = () => {
 
     return () => {
       active = false;
+      if (welcomePromptTimer !== null) window.clearTimeout(welcomePromptTimer);
       clearInterval(updateInterval);
       if (unlistenProgress) unlistenProgress();
       if (unlistenHotkey) unlistenHotkey();
@@ -495,6 +534,28 @@ export const App: React.FC = () => {
         if (appSettings.sound_on_complete) {
           playCompletionChime();
         }
+        toast.success(t('toast.downloadCompleted'), tk.file_name);
+
+        // Trigger one-shot 650ms luminous completion sheen on live transition only
+        setJustCompletedIds((prev) => {
+          const next = new Set(prev);
+          next.add(tk.id);
+          return next;
+        });
+        const existingTimer = completionSheenTimersRef.current.get(tk.id);
+        if (existingTimer !== undefined) {
+          window.clearTimeout(existingTimer);
+        }
+        const timerId = window.setTimeout(() => {
+          completionSheenTimersRef.current.delete(tk.id);
+          setJustCompletedIds((prev) => {
+            if (!prev.has(tk.id)) return prev;
+            const next = new Set(prev);
+            next.delete(tk.id);
+            return next;
+          });
+        }, 700);
+        completionSheenTimersRef.current.set(tk.id, timerId);
         if (openWhenFinishedIds[tk.id]) {
           invoke('open_file', { path: tk.save_path }).catch(console.error);
         }
@@ -515,6 +576,8 @@ export const App: React.FC = () => {
     autoCloseOnFinish,
     inspectingTaskId,
     refreshDiskStats,
+    toast,
+    t,
   ]);
 
   // Refresh live disk space stats on startup, folder setting change, and active downloads
@@ -577,6 +640,40 @@ export const App: React.FC = () => {
     return tasks.filter((tk) => tk.status === 'completed').length;
   }, [tasks]);
 
+  const selectedResumableIds = useMemo(() => {
+    if (selectedTaskIds.size === 0) return [];
+    return tasks
+      .filter(
+        (tk) =>
+          selectedTaskIds.has(tk.id) &&
+          (tk.status === 'paused' || tk.status === 'queued' || tk.status === 'error')
+      )
+      .map((tk) => tk.id);
+  }, [tasks, selectedTaskIds]);
+
+  const selectedPausableIds = useMemo(() => {
+    if (selectedTaskIds.size === 0) return [];
+    return tasks
+      .filter(
+        (tk) =>
+          selectedTaskIds.has(tk.id) &&
+          (tk.status === 'downloading' || tk.status === 'connecting')
+      )
+      .map((tk) => tk.id);
+  }, [tasks, selectedTaskIds]);
+
+  const hasOpenOverlay =
+    isAddModalOpen ||
+    isBatchModalOpen ||
+    isSchedulerModalOpen ||
+    isZipModalOpen ||
+    isSettingsModalOpen ||
+    isBrowserModalOpen ||
+    isExtensionWelcomeOpen ||
+    isUpdateModalOpen ||
+    Boolean(inspectingTaskId) ||
+    Boolean(drawerTaskId);
+
   useEffect(() => {
     setSelectedTaskIds((prev) => {
       if (prev.size === 0) return prev;
@@ -607,6 +704,11 @@ export const App: React.FC = () => {
     return tasks.find((tk) => tk.id === inspectingTaskId) || null;
   }, [tasks, inspectingTaskId]);
 
+  const activeDrawerTask = useMemo(() => {
+    if (!drawerTaskId) return null;
+    return tasks.find((tk) => tk.id === drawerTaskId) || null;
+  }, [tasks, drawerTaskId]);
+
   const handleAddDownload = async (req: AddDownloadRequest, startImmediately: boolean) => {
     try {
       const newTask = await invoke<DownloadTask>('add_download', {
@@ -623,6 +725,7 @@ export const App: React.FC = () => {
           });
         }
         setTasks((prev) => [normalized, ...prev]);
+        toast.success(t('toast.downloadAdded'), normalized.file_name);
         if (startImmediately) {
           setInspectingTaskId(normalized.id);
         }
@@ -654,12 +757,19 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, options?: { silent?: boolean }) => {
+    const targetName = tasks.find((tk) => tk.id === id)?.file_name;
     try {
       await invoke('delete_download', { id, deleteFile: false });
       setTasks((prev) => prev.filter((tk) => tk.id !== id));
       if (inspectingTaskId === id) {
         setInspectingTaskId(null);
+      }
+      if (drawerTaskId === id) {
+        setDrawerTaskId(null);
+      }
+      if (!options?.silent) {
+        toast.info(t('toast.downloadDeleted'), targetName);
       }
     } catch (err) {
       console.error(err);
@@ -697,6 +807,24 @@ export const App: React.FC = () => {
     });
   }, [filteredTasks]);
 
+  const handleClearSelection = useCallback(() => {
+    setSelectedTaskIds(new Set());
+  }, []);
+
+  const handleResumeSelected = async () => {
+    if (isBulkDeleting || selectedResumableIds.length === 0) return;
+    for (const id of selectedResumableIds) {
+      await handleResume(id);
+    }
+  };
+
+  const handlePauseSelected = async () => {
+    if (isBulkDeleting || selectedPausableIds.length === 0) return;
+    for (const id of selectedPausableIds) {
+      await handlePause(id);
+    }
+  };
+
   const handleDeleteSelected = async () => {
     if (isBulkDeleting || selectedTaskIds.size === 0) return;
     const validIds = new Set(tasks.map((tk) => tk.id));
@@ -708,9 +836,14 @@ export const App: React.FC = () => {
     setIsBulkDeleting(true);
     try {
       for (const id of idsToDelete) {
-        await handleDelete(id);
+        await handleDelete(id, { silent: true });
       }
       setSelectedTaskIds(new Set());
+      if (idsToDelete.length === 1) {
+        toast.info(t('toast.downloadDeleted'));
+      } else {
+        toast.info(t('toast.downloadsDeleted', { count: idsToDelete.length }));
+      }
     } finally {
       setIsBulkDeleting(false);
     }
@@ -725,7 +858,12 @@ export const App: React.FC = () => {
     setIsBulkDeleting(true);
     try {
       for (const id of completedIds) {
-        await handleDelete(id);
+        await handleDelete(id, { silent: true });
+      }
+      if (completedIds.length === 1) {
+        toast.info(t('toast.downloadDeleted'));
+      } else {
+        toast.info(t('toast.downloadsDeleted', { count: completedIds.length }));
       }
       const deletedSet = new Set(completedIds);
       setSelectedTaskIds((prev) => {
@@ -832,6 +970,9 @@ export const App: React.FC = () => {
         }
         setTasks((prev) => [...normalized, ...prev]);
         refreshQueues();
+        if (normalized.length > 0) {
+          toast.success(t('toast.batchAdded', { count: normalized.length }));
+        }
       }
     } catch (err) {
       alert(t('error.batch', { error: String(err) }));
@@ -888,6 +1029,7 @@ export const App: React.FC = () => {
           });
         }
         setTasks((prev) => [normalized, ...prev]);
+        toast.success(t('toast.downloadAdded'), normalized.file_name);
         setInspectingTaskId(normalized.id);
       }
     } catch (err) {
@@ -895,8 +1037,34 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleDroppedUrl = useCallback(
+    (url: string) => {
+      setPrefillUrl(url);
+      setPrefillFileName('');
+      setPrefillHeaders(undefined);
+      setPrefillFromClipboard(false);
+      setPrefillIsMedia(false);
+      setIsAddModalOpen(true);
+      toast.success(t('toast.linkDropped'), url);
+    },
+    [toast, t]
+  );
+
+  const handleInvalidDroppedUrl = useCallback(() => {
+    toast.error(t('toast.invalidDroppedUrl'));
+  }, [toast, t]);
+
   return (
-    <div className="bg-app flex h-screen w-screen bg-gradient-to-br from-slate-50 via-sky-50/40 to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
+    <div
+      className={`bg-app relative flex h-screen w-screen box-border bg-gradient-to-br from-slate-50 via-sky-50/40 to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden font-sans ${
+        isWindowMaximized
+          ? ''
+          : 'border border-slate-300/80 dark:border-white/10'
+      }`}
+    >
+      {/* Fixed OLED Ambient Radial Halos (Crimson top-left + Cobalt bottom-right) */}
+      <div className="octoheft-oled-ambient" aria-hidden="true" />
+
       {/* Category & Status Sidebar */}
       <Sidebar
         activeView={activeView}
@@ -908,15 +1076,22 @@ export const App: React.FC = () => {
         tasks={tasks}
         diskStats={diskStats}
         sessionDownloadedBytes={sessionDownloadedBytes}
+        onOpenDownloadsFolder={() => {
+          const targetDir = diskStats?.target_path || appSettings.default_download_dir;
+          if (targetDir) {
+            handleOpenFolder(targetDir);
+          }
+        }}
       />
 
       {/* Main Panel */}
-      <main className="octoheft-main flex-1 flex flex-col min-w-0 bg-white/40 dark:bg-transparent">
+      <main className="octoheft-main relative z-10 flex-1 flex flex-col min-w-0 bg-white/40 dark:bg-transparent">
         <Header
           totalSpeed={totalSpeed}
           activeCount={activeCount}
           theme={theme}
           onCycleTheme={cycleTheme}
+          isWindowMaximized={isWindowMaximized}
           clipboardMonitorActive={clipboardMonitorActive}
           onClipboardMonitorChanged={handleClipboardMonitorChanged}
           updateInfo={updateInfo}
@@ -939,11 +1114,17 @@ export const App: React.FC = () => {
           onSearchChange={setSearchQuery}
         />
 
+        {/* Subtle Dynamic Status Aura Under Titlebar (Active only when downloads run) */}
+        <div
+          aria-hidden="true"
+          className={`octoheft-titlebar-aura ${activeCount > 0 ? 'is-active' : ''}`}
+        />
+
         {hasOpenedOctoMedia && (
           <div
             className={
               activeView === 'octomedia'
-                ? 'flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden'
+                ? 'octoheft-view-enter flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden'
                 : 'hidden'
             }
             aria-hidden={activeView !== 'octomedia'}
@@ -974,26 +1155,60 @@ export const App: React.FC = () => {
 
         {activeView !== 'octomedia' && (
           /* Download Table */
-          <div className="flex-1 min-w-0 min-h-0 max-w-full box-border overflow-hidden flex flex-col p-4 lg:p-5">
-            <div className="card-surface flex-1 min-w-0 min-h-0 max-w-full rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md overflow-hidden flex flex-col shadow-sm">
-              <DownloadTable
-                tasks={filteredTasks}
-                selectedIds={selectedTaskIds}
-                onToggleSelect={handleToggleSelectTask}
-                onToggleSelectAllVisible={handleToggleSelectAllVisible}
-                onDeleteSelected={handleDeleteSelected}
-                completedCount={completedCount}
-                onDeleteCompleted={handleDeleteCompleted}
+          <div className="octoheft-view-enter flex-1 min-w-0 min-h-0 max-w-full box-border overflow-hidden flex flex-col p-4 lg:p-5">
+            <div className="card-surface relative flex-1 min-w-0 min-h-0 max-w-full rounded-2xl border border-slate-200/90 dark:border-slate-800 dark:border-t-white/[0.07] bg-white/85 dark:bg-slate-900/85 backdrop-blur-md overflow-hidden flex flex-col shadow-sm">
+              <div className="octoheft-panel-ambient" aria-hidden="true" />
+              <div className="relative z-[1] flex-1 min-w-0 min-h-0 flex flex-col">
+                <DownloadTable
+                  tasks={filteredTasks}
+                  activeCategory={currentCategory}
+                  activeStatus={currentStatus}
+                  searchQuery={searchQuery}
+                  selectedIds={selectedTaskIds}
+                  justCompletedIds={justCompletedIds}
+                  onToggleSelect={handleToggleSelectTask}
+                  onToggleSelectAllVisible={handleToggleSelectAllVisible}
+                  completedCount={completedCount}
+                  onDeleteCompleted={handleDeleteCompleted}
+                  isBulkDeleting={isBulkDeleting}
+                  onSelectTask={(task) => setDrawerTaskId(task.id)}
+                  onPause={handlePause}
+                  onResume={handleResume}
+                  onDelete={handleDelete}
+                  onOpenFile={handleOpenFile}
+                  onOpenFolder={handleOpenFolder}
+                  onReorderTask={handleReorderTask}
+                  onMoveTaskUp={handleMoveTaskUp}
+                  onMoveTaskDown={handleMoveTaskDown}
+                  onOpenAddModal={() => {
+                    setPrefillUrl('');
+                    setPrefillFileName('');
+                    setPrefillHeaders(undefined);
+                    setPrefillFromClipboard(false);
+                    setPrefillIsMedia(false);
+                    setIsAddModalOpen(true);
+                  }}
+                  onOpenOctoMedia={() => setActiveView('octomedia')}
+                  onOpenBatchModal={() => setIsBatchModalOpen(true)}
+                  onResetFilters={() => {
+                    setCurrentCategory('all');
+                    setCurrentStatus('all');
+                    setSearchQuery('');
+                  }}
+                />
+              </div>
+
+              {/* Floating Glassmorphic Multi-Select Dock */}
+              <FloatingSelectionDock
+                selectedCount={selectedTaskIds.size}
+                resumableCount={selectedResumableIds.length}
+                pausableCount={selectedPausableIds.length}
                 isBulkDeleting={isBulkDeleting}
-                onSelectTask={(task) => setInspectingTaskId(task.id)}
-                onPause={handlePause}
-                onResume={handleResume}
-                onDelete={handleDelete}
-                onOpenFile={handleOpenFile}
-                onOpenFolder={handleOpenFolder}
-                onReorderTask={handleReorderTask}
-                onMoveTaskUp={handleMoveTaskUp}
-                onMoveTaskDown={handleMoveTaskDown}
+                disableEscapeClear={hasOpenOverlay}
+                onResumeSelected={handleResumeSelected}
+                onPauseSelected={handlePauseSelected}
+                onDeleteSelected={handleDeleteSelected}
+                onClearSelection={handleClearSelection}
               />
             </div>
           </div>
@@ -1078,6 +1293,10 @@ export const App: React.FC = () => {
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
         onSettingsSaved={(saved) => setAppSettings(saved)}
+        onStateImported={() => {
+          refreshTasks();
+          refreshQueues();
+        }}
         onOpenBrowserWizard={() => {
           setIsSettingsModalOpen(false);
           setIsBrowserModalOpen(true);
@@ -1088,6 +1307,12 @@ export const App: React.FC = () => {
       <BrowserIntegrationModal
         isOpen={isBrowserModalOpen}
         onClose={() => setIsBrowserModalOpen(false)}
+      />
+
+      {/* First-Launch Official Chrome Web Store Extension Welcome Modal */}
+      <ExtensionWelcomeModal
+        isOpen={isExtensionWelcomeOpen}
+        onClose={() => setIsExtensionWelcomeOpen(false)}
       />
 
       {/* Software Update Notification & Auto-Installer Modal */}
@@ -1115,6 +1340,23 @@ export const App: React.FC = () => {
           onOpenFolder={handleOpenFolder}
         />
       )}
+      {/* Slide-over Download Inspector Drawer */}
+      <DownloadInspectorDrawer
+        task={activeDrawerTask}
+        onClose={() => setDrawerTaskId(null)}
+        onPause={handlePause}
+        onResume={handleResume}
+        onDelete={handleDelete}
+        onOpenFile={handleOpenFile}
+        onOpenFolder={handleOpenFolder}
+        onOpenAdvancedModal={(id) => setInspectingTaskId(id)}
+      />
+
+      {/* External URL Drag & Drop Frosted Overlay */}
+      <DragDropOverlay
+        onUrlDropped={handleDroppedUrl}
+        onInvalidDrop={handleInvalidDroppedUrl}
+      />
     </div>
   );
 };

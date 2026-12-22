@@ -1,13 +1,22 @@
-// OctoHeft Manifest V3 Background Service Worker, Generic Media Sniffer & Global Download Interceptor
+// OctoHeft Manifest V3 Background Service Worker — Download Companion & Direct HTTP Link Bridge
 
 const NATIVE_HOST_NAME = "com.octoheft.downloader";
 const STORAGE_EXTENSIONS_KEY = "octoheftInterceptExtensions";
 
-// In-memory generic non-YouTube media store indexed by tabId
-const mediaByTab = new Map();
+// Domains strictly excluded for Chrome Web Store compliance
+const RESTRICTED_DOMAINS = [
+  "youtube.com",
+  "youtu.be",
+  "googlevideo.com",
+  "youtube-nocookie.com"
+];
 
-// Known media MIME patterns for generic direct stream detection
-const MEDIA_MIMES = [
+// In-memory direct HTTP link store indexed by tabId
+const linksByTab = new Map();
+const restrictedTabIds = new Set();
+
+// Direct downloadable media/file MIME patterns for non-restricted HTTP tabs
+const DIRECT_LINK_MIMES = [
   "video/",
   "audio/",
   "application/vnd.apple.mpegurl",
@@ -17,11 +26,11 @@ const MEDIA_MIMES = [
   "application/octet-stream-m3u8"
 ];
 
-// File extension regex for generic network sniffer URL inspection
-const MEDIA_EXT_REGEX = /\.(mp4|mkv|webm|m3u8|mpd|ts|flv|avi|mov|mp3|aac|flac|wav|m4a)(\?|$)/i;
+// File extension regex for direct HTTP link detection
+const DIRECT_LINK_EXT_REGEX = /\.(mp4|mkv|webm|m3u8|mpd|ts|flv|avi|mov|mp3|aac|flac|wav|m4a)(\?|$)/i;
 
-// Default 53 IDM extension tokens (dynamically synchronized with OctoHeft SettingsStore via get_settings)
-const DEFAULT_IDM_EXTENSIONS = [
+// Default 53 download extensions (synchronized dynamically with OctoHeft Desktop via get_settings)
+const DEFAULT_INTERCEPT_EXTENSIONS = [
   "3GP", "7Z", "AAC", "ACE", "AIF", "APK", "ARJ", "ASF", "AVI", "BIN", "BZ2",
   "EXE", "GZ", "GZIP", "IMG", "ISO", "LZH", "M4A", "M4V", "MKV", "MOV", "MP3",
   "MP4", "MPA", "MPE", "MPEG", "MPG", "MSI", "MSU", "OGG", "OGV", "PDF", "PLJ", "PPS",
@@ -32,6 +41,22 @@ const DEFAULT_IDM_EXTENSIONS = [
 let activeExactExtensions = new Set();
 let activeWildcardRegexes = [];
 let lastSettingsSyncAt = 0;
+
+function isHttpUrl(value) {
+  return typeof value === "string" && /^https?:\/\//i.test(value.trim());
+}
+
+function isRestrictedDomain(url) {
+  if (!isHttpUrl(url)) return false;
+  try {
+    const hostname = new URL(url.trim()).hostname.toLowerCase();
+    return RESTRICTED_DOMAINS.some(
+      (domain) => hostname === domain || hostname.endsWith(`.${domain}`)
+    );
+  } catch (_) {
+    return false;
+  }
+}
 
 function applyInterceptExtensions(input) {
   const rawTokens = Array.isArray(input)
@@ -68,7 +93,7 @@ function applyInterceptExtensions(input) {
   activeWildcardRegexes = nextWildcards;
 }
 
-applyInterceptExtensions(DEFAULT_IDM_EXTENSIONS);
+applyInterceptExtensions(DEFAULT_INTERCEPT_EXTENSIONS);
 
 function loadCachedExtensionsFromStorage() {
   try {
@@ -85,89 +110,51 @@ function loadCachedExtensionsFromStorage() {
 
 function syncInterceptExtensionsFromHost(force = false) {
   const now = Date.now();
-  if (!force && now - lastSettingsSyncAt < 1500) return;
+  if (!force && now - lastSettingsSyncAt < 1500) return Promise.resolve({ connected: true });
   lastSettingsSyncAt = now;
 
-  try {
-    if (!chrome.runtime || typeof chrome.runtime.sendNativeMessage !== "function") return;
-    chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, { action: "get_settings" }, (resp) => {
-      if (chrome.runtime.lastError || !resp || resp.status === "error") {
+  return new Promise((resolve) => {
+    try {
+      if (!chrome.runtime || typeof chrome.runtime.sendNativeMessage !== "function") {
+        resolve({ connected: false });
         return;
       }
-      const list = resp.interceptExtensions ?? resp.intercept_extensions;
-      const hasContent = Array.isArray(list)
-        ? list.length > 0
-        : typeof list === "string" && list.trim().length > 0;
-      if (hasContent) {
-        applyInterceptExtensions(list);
-        try {
-          if (chrome.storage && chrome.storage.local && typeof chrome.storage.local.set === "function") {
-            chrome.storage.local.set({ [STORAGE_EXTENSIONS_KEY]: list });
-          }
-        } catch (_) {}
-      }
-    });
-  } catch (_) {}
+      chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, { action: "get_settings" }, (resp) => {
+        if (chrome.runtime.lastError || !resp || resp.status === "error") {
+          resolve({
+            connected: false,
+            error:
+              (chrome.runtime.lastError && chrome.runtime.lastError.message) ||
+              (resp && resp.error) ||
+              "Native host unavailable"
+          });
+          return;
+        }
+        const list = resp.interceptExtensions ?? resp.intercept_extensions;
+        const hasContent = Array.isArray(list)
+          ? list.length > 0
+          : typeof list === "string" && list.trim().length > 0;
+        if (hasContent) {
+          applyInterceptExtensions(list);
+          try {
+            if (chrome.storage && chrome.storage.local && typeof chrome.storage.local.set === "function") {
+              chrome.storage.local.set({ [STORAGE_EXTENSIONS_KEY]: list });
+            }
+          } catch (_) {}
+        }
+        resolve({ connected: true });
+      });
+    } catch (err) {
+      resolve({ connected: false, error: err && err.message ? err.message : "Native host error" });
+    }
+  });
 }
 
 loadCachedExtensionsFromStorage();
 syncInterceptExtensionsFromHost(true);
 
-function isHttpUrl(value) {
-  return typeof value === "string" && /^https?:\/\//i.test(value.trim());
-}
-
-function isYouTubeHost(url) {
-  if (!isHttpUrl(url)) return false;
-  try {
-    const h = new URL(url).hostname.toLowerCase();
-    return (
-      h === "youtube.com" ||
-      h.endsWith(".youtube.com") ||
-      h === "youtube-nocookie.com" ||
-      h.endsWith(".youtube-nocookie.com") ||
-      h === "youtu.be" ||
-      h === "googlevideo.com" ||
-      h.endsWith(".googlevideo.com")
-    );
-  } catch (_) {
-    return false;
-  }
-}
-
-function canonicalizeGrabUrl(rawUrl) {
-  if (!isHttpUrl(rawUrl)) return "";
-  try {
-    const parsed = new URL(rawUrl.trim());
-    const h = parsed.hostname.toLowerCase();
-    if (
-      h === "youtube.com" ||
-      h.endsWith(".youtube.com") ||
-      h === "youtube-nocookie.com" ||
-      h.endsWith(".youtube-nocookie.com") ||
-      h === "youtu.be"
-    ) {
-      const parts = parsed.pathname.split("/").filter(Boolean);
-      let videoId = parsed.searchParams.get("v") || "";
-      if (!videoId && (parts[0] === "shorts" || parts[0] === "embed" || parts[0] === "live")) {
-        videoId = parts[1] || "";
-      }
-      if (!videoId && h === "youtu.be") {
-        videoId = parts[0] || "";
-      }
-      if (videoId) {
-        return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
-      }
-    }
-    return parsed.toString();
-  } catch (_) {
-    return rawUrl.trim();
-  }
-}
-
-function sanitizeFileName(raw, fallback = "video") {
+function sanitizeFileName(raw, fallback = "download") {
   const cleaned = String(raw || "")
-    .replace(/\s*-\s*YouTube\s*$/i, "")
     .replace(/[\\/:*?"<>|]/g, "_")
     .replace(/\s+/g, " ")
     .trim();
@@ -215,11 +202,11 @@ function extractFileName(url, contentDisposition) {
       return decodeURIComponent(lastSeg);
     }
   } catch (_) {}
-  return "media_stream.mp4";
+  return "download.bin";
 }
 
 function formatBytes(bytes) {
-  if (!bytes || bytes === 0) return "Stream";
+  if (!bytes || bytes === 0) return "Direct HTTP";
   const k = 1024;
   const sizes = ["B", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
@@ -236,28 +223,37 @@ function getOriginFromUrl(rawUrl) {
 }
 
 function updateTabBadge(tabId) {
-  const regular = mediaByTab.get(tabId) || [];
-  const total = regular.length;
+  if (restrictedTabIds.has(tabId)) {
+    chrome.action.setBadgeText({ text: "", tabId }).catch(() => {});
+    return;
+  }
+  const list = linksByTab.get(tabId) || [];
+  const total = list.length;
   chrome.action.setBadgeText({ text: total > 0 ? String(total) : "", tabId }).catch(() => {});
   if (total > 0) {
-    chrome.action.setBadgeBackgroundColor({ color: "#0284c7", tabId }).catch(() => {});
+    chrome.action.setBadgeBackgroundColor({ color: "#2563eb", tabId }).catch(() => {});
   }
 }
 
-// Collect full cookie attributes + HTTP Cookie header using chrome.cookies.getAll
+function trackTabRestriction(tabId, url) {
+  if (typeof tabId !== "number" || tabId <= 0) return;
+  if (isRestrictedDomain(url)) {
+    restrictedTabIds.add(tabId);
+    linksByTab.delete(tabId);
+    chrome.action.setBadgeText({ text: "", tabId }).catch(() => {});
+  } else if (url) {
+    restrictedTabIds.delete(tabId);
+  }
+}
+
+// Collect HTTP Cookie header for authenticated direct file downloads on non-restricted domains
 async function gatherCookieContext(urls, storeId = undefined) {
   const targets = new Set();
   for (const rawUrl of urls) {
-    if (!isHttpUrl(rawUrl)) continue;
+    if (!isHttpUrl(rawUrl) || isRestrictedDomain(rawUrl)) continue;
     targets.add(rawUrl);
-    if (isYouTubeHost(rawUrl)) {
-      targets.add("https://www.youtube.com/");
-      targets.add("https://youtube.com/");
-      targets.add("https://accounts.google.com/");
-    }
   }
 
-  const byKey = new Map();
   const headerPairs = new Map();
 
   for (const target of targets) {
@@ -266,18 +262,6 @@ async function gatherCookieContext(urls, storeId = undefined) {
       const list = await chrome.cookies.getAll(query);
       for (const c of list || []) {
         if (!c || !c.name) continue;
-        const uniqueKey = `${c.domain}|${c.path || "/"}|${c.name}`;
-        if (!byKey.has(uniqueKey)) {
-          byKey.set(uniqueKey, {
-            domain: c.domain || "",
-            path: c.path || "/",
-            secure: Boolean(c.secure),
-            expires: typeof c.expirationDate === "number" ? Math.floor(c.expirationDate) : 0,
-            http_only: Boolean(c.httpOnly),
-            name: c.name,
-            value: c.value || ""
-          });
-        }
         headerPairs.set(c.name, c.value || "");
       }
     } catch (_) {}
@@ -287,19 +271,20 @@ async function gatherCookieContext(urls, storeId = undefined) {
     .map(([k, v]) => `${k}=${v}`)
     .join("; ");
 
-  return {
-    cookieHeader,
-    cookieEntries: Array.from(byKey.values())
-  };
+  return { cookieHeader };
 }
 
-// 1. Generic Network Sniffer for direct non-YouTube HTTP streams (.mp4/.m3u8/.mpd)
+// 1. Direct HTTP Link Detection (strictly excludes restricted domains & tabs)
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (!details.responseHeaders || details.tabId <= 0) return;
 
-    // Skip raw MSE chunk traffic (e.g. googlevideo.com) — YouTube & major platforms use OctoMedia directly
-    if (isYouTubeHost(details.url) || isYouTubeHost(details.initiator || details.documentUrl || "")) {
+    if (
+      restrictedTabIds.has(details.tabId) ||
+      isRestrictedDomain(details.url) ||
+      isRestrictedDomain(details.initiator || "") ||
+      isRestrictedDomain(details.documentUrl || "")
+    ) {
       return;
     }
 
@@ -318,30 +303,30 @@ chrome.webRequest.onHeadersReceived.addListener(
       }
     }
 
-    const isMediaMime = MEDIA_MIMES.some((m) => contentType.startsWith(m));
-    const isMediaExt = MEDIA_EXT_REGEX.test(details.url);
+    const isDirectMime = DIRECT_LINK_MIMES.some((m) => contentType.startsWith(m));
+    const isDirectExt = DIRECT_LINK_EXT_REGEX.test(details.url);
 
     if (
-      (isMediaMime || isMediaExt) &&
+      (isDirectMime || isDirectExt) &&
       (contentLength > 512 * 1024 ||
-        isMediaMime ||
+        isDirectMime ||
         details.url.includes(".m3u8") ||
         details.url.includes(".mpd"))
     ) {
       const fileName = extractFileName(details.url, contentDisposition);
       const tabId = details.tabId;
 
-      if (!mediaByTab.has(tabId)) {
-        mediaByTab.set(tabId, []);
+      if (!linksByTab.has(tabId)) {
+        linksByTab.set(tabId, []);
       }
 
-      const list = mediaByTab.get(tabId);
+      const list = linksByTab.get(tabId);
       if (!list.some((item) => item.url === details.url)) {
         const item = {
           id: `${tabId}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
           url: details.url,
           file_name: fileName,
-          mime: contentType || "video/mp4",
+          mime: contentType || "application/octet-stream",
           total_bytes: contentLength,
           formatted_size: formatBytes(contentLength),
           initiator: details.initiator || "",
@@ -352,7 +337,6 @@ chrome.webRequest.onHeadersReceived.addListener(
         if (list.length > 50) list.pop();
 
         updateTabBadge(tabId);
-        chrome.tabs.sendMessage(tabId, { type: "MEDIA_SNIFFED", media: item }).catch(() => {});
       }
     }
   },
@@ -360,19 +344,30 @@ chrome.webRequest.onHeadersReceived.addListener(
   ["responseHeaders"]
 );
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  const effectiveUrl = changeInfo.url || (tab && tab.url) || "";
+  if (effectiveUrl) {
+    trackTabRestriction(tabId, effectiveUrl);
+  }
   if (changeInfo.status === "loading") {
-    mediaByTab.delete(tabId);
+    linksByTab.delete(tabId);
     chrome.action.setBadgeText({ text: "", tabId }).catch(() => {});
   }
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  mediaByTab.delete(tabId);
+  linksByTab.delete(tabId);
+  restrictedTabIds.delete(tabId);
 });
 
 if (chrome.tabs.onActivated && typeof chrome.tabs.onActivated.addListener === "function") {
-  chrome.tabs.onActivated.addListener(() => {
+  chrome.tabs.onActivated.addListener((activeInfo) => {
+    chrome.tabs.get(activeInfo.tabId, (tab) => {
+      void chrome.runtime.lastError;
+      if (tab && tab.url) {
+        trackTabRestriction(activeInfo.tabId, tab.url);
+      }
+    });
     syncInterceptExtensionsFromHost(false);
   });
 }
@@ -393,7 +388,7 @@ if (chrome.downloads.onCreated && typeof chrome.downloads.onCreated.addListener 
   });
 }
 
-// 2. Canonical Snake-Case Native Messaging Payload Builders (zero duplicate JSON keys)
+// 2. Canonical Snake-Case Native Messaging Payload Builder
 function buildDirectDownloadPayload(payload, cookieHeader) {
   const primaryUrl = String(payload.url || "").trim();
   const referrerUrl = String(payload.referrer || "").trim();
@@ -446,7 +441,6 @@ function sendToNativeHost(nativeMessage) {
         console.warn("[OctoHeft Native Host Rejected]", errText);
         resolve({ success: false, code: "NATIVE_ERROR", error: errText, response: resp });
       } else {
-        console.log("[OctoHeft Native Host Response]", resp);
         resolve({ success: true, response: resp });
       }
     });
@@ -456,15 +450,25 @@ function sendToNativeHost(nativeMessage) {
 async function dispatchDirectDownloadToNativeHost(payload, storeId = undefined) {
   try {
     const primaryUrl = String(payload.url || "").trim();
+    const referrerUrl = String(payload.referrer || "").trim();
+
+    if (isRestrictedDomain(primaryUrl) || isRestrictedDomain(referrerUrl)) {
+      return {
+        success: false,
+        code: "RESTRICTED_DOMAIN",
+        error: "This site is not supported by the Chrome Web Store extension."
+      };
+    }
+
     if (!isHttpUrl(primaryUrl)) {
       return {
         success: false,
         code: "INVALID_URL",
-        error: "Direct HTTP/HTTPS URL required (blob: URLs cannot be downloaded directly)."
+        error: "Direct HTTP/HTTPS URL required."
       };
     }
 
-    const { cookieHeader } = await gatherCookieContext([primaryUrl, payload.referrer], storeId);
+    const { cookieHeader } = await gatherCookieContext([primaryUrl, referrerUrl], storeId);
     const nativeMessage = buildDirectDownloadPayload(payload, cookieHeader);
     return await sendToNativeHost(nativeMessage);
   } catch (err) {
@@ -473,62 +477,18 @@ async function dispatchDirectDownloadToNativeHost(payload, storeId = undefined) 
   }
 }
 
-async function dispatchGrabVideoToNativeHost(request, sender) {
-  try {
-    const rawPageUrl = request.pageUrl || (sender.tab && sender.tab.url) || "";
-    const targetUrl = canonicalizeGrabUrl(rawPageUrl);
-    const fallbackDirect = isHttpUrl(request.candidateSrc) ? request.candidateSrc.trim() : "";
-
-    const effectiveUrl = targetUrl || fallbackDirect;
-    if (!isHttpUrl(effectiveUrl)) {
-      return {
-        success: false,
-        code: "INVALID_URL",
-        error: "Active tab URL is not a supported HTTP/HTTPS media page."
-      };
-    }
-
-    const storeId = sender.tab ? sender.tab.cookieStoreId : undefined;
-    const { cookieHeader, cookieEntries } = await gatherCookieContext(
-      [effectiveUrl, rawPageUrl, request.referrer, fallbackDirect],
-      storeId
-    );
-
-    const ua = (navigator && navigator.userAgent) || "";
-    const cleanTitle = sanitizeFileName(
-      request.pageTitle || (sender.tab && sender.tab.title) || "",
-      ""
-    );
-
-    const nativeMessage = {
-      action: "grab_video",
-      url: effectiveUrl
-    };
-
-    if (cleanTitle) nativeMessage.title = cleanTitle;
-    if (fallbackDirect && fallbackDirect !== effectiveUrl) {
-      nativeMessage.video_url = fallbackDirect;
-    }
-    if (cookieHeader) nativeMessage.cookies = cookieHeader;
-    if (cookieEntries.length > 0) nativeMessage.cookie_entries = cookieEntries;
-    if (isHttpUrl(request.referrer || rawPageUrl)) {
-      nativeMessage.referrer = request.referrer || rawPageUrl;
-    }
-    if (ua) nativeMessage.user_agent = ua;
-
-    return await sendToNativeHost(nativeMessage);
-  } catch (err) {
-    console.error("[OctoHeft Grab Error]", err);
-    return { success: false, error: err.message };
-  }
-}
-
-// 3. Global Browser Download Interception (IDM onDeterminingFilename Hook)
+// 3. Global Browser Download Interception (onDeterminingFilename Hook)
 chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
   const targetUrl = downloadItem.finalUrl || downloadItem.url || "";
 
-  // Leave blob:, data:, file:, and extension-initiated transfers to Chrome natively
-  if (!isHttpUrl(targetUrl) || downloadItem.byExtensionId === chrome.runtime.id) {
+  // Never intercept non-HTTP transfers, extension-initiated downloads, or restricted domains
+  if (
+    !isHttpUrl(targetUrl) ||
+    downloadItem.byExtensionId === chrome.runtime.id ||
+    isRestrictedDomain(targetUrl) ||
+    isRestrictedDomain(downloadItem.url || "") ||
+    isRestrictedDomain(downloadItem.referrer || "")
+  ) {
     suggest();
     return;
   }
@@ -576,30 +536,33 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
   })();
 });
 
-// 4. Message Listener for Content Scripts & Popup
+// 4. Message Listener for Popup & Content Scripts
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.type === "SYNC_SETTINGS") {
-    syncInterceptExtensionsFromHost(true);
-    sendResponse({ ok: true });
-    return false;
-  }
-
-  if (request.type === "GRAB_VIDEO") {
-    dispatchGrabVideoToNativeHost(request, sender).then(sendResponse);
+  if (request.type === "SYNC_SETTINGS" || request.type === "CHECK_HOST_STATUS") {
+    syncInterceptExtensionsFromHost(true).then((status) => {
+      sendResponse({ ok: true, connected: Boolean(status.connected), error: status.error || null });
+    });
     return true;
   }
 
-  if (request.type === "GET_TAB_MEDIA") {
+  if (request.type === "GET_TAB_LINKS" || request.type === "GET_TAB_MEDIA") {
     const tabId = request.tabId || (sender.tab && sender.tab.id);
-    const baseMedia = [...(mediaByTab.get(tabId) || [])];
-    sendResponse({ media: baseMedia });
+    const pageUrl = request.pageUrl || (sender.tab && sender.tab.url) || "";
+    if (isRestrictedDomain(pageUrl) || (typeof tabId === "number" && restrictedTabIds.has(tabId))) {
+      sendResponse({ links: [], media: [], restricted: true });
+      return false;
+    }
+    const items = [...(linksByTab.get(tabId) || [])].filter(
+      (item) => !isRestrictedDomain(item.url)
+    );
+    sendResponse({ links: items, media: items, restricted: false });
     return false;
   }
 
-  if (request.type === "DOWNLOAD_MEDIA") {
+  if (request.type === "SEND_DIRECT_URL" || request.type === "DOWNLOAD_MEDIA") {
     const storeId = request.cookieStoreId || (sender.tab ? sender.tab.cookieStoreId : undefined);
     const payload = {
-      action: "download_media",
+      action: request.type === "SEND_DIRECT_URL" ? "download" : "download_media",
       title: request.title,
       url: request.url,
       file_name: request.file_name,

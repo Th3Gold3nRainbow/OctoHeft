@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { PostDownloadAction, QueueConfig } from '../types';
 import { X, Calendar, Clock, Moon, Power, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { useI18n, TranslationKey } from '../i18n';
+import { handleDelegatedSpotlightMove } from '../utils/spotlight';
 
 interface SchedulerModalProps {
   isOpen: boolean;
@@ -122,20 +123,23 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 dark:bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 dark:bg-black/65 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="scheduler-modal-title"
     >
-      <div className="card-surface w-full max-w-2xl rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-2xl shadow-slate-900/15 dark:shadow-black/50 flex flex-col max-h-[90vh] overflow-hidden">
+      <div
+        onMouseMove={handleDelegatedSpotlightMove}
+        className="octoheft-modal-glass w-full max-w-2xl rounded-2xl border backdrop-blur-xl flex flex-col max-h-[90vh] overflow-hidden"
+      >
         {/* Header */}
-        <div className="octoheft-subcard flex items-center justify-between border-b border-slate-200 dark:border-slate-700 px-6 py-4 bg-slate-50/90 dark:bg-slate-900/90">
+        <div className="octoheft-subcard flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] px-6 py-4 bg-slate-50/85 dark:bg-transparent">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-950/80 text-sky-700 dark:text-cyan-300 border border-sky-200 dark:border-cyan-500/40">
+            <div className="octoheft-accent-pill flex h-9 w-9 items-center justify-center rounded-xl border">
               <Calendar className="h-4 w-4" />
             </div>
             <div>
-              <h2 id="scheduler-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <h2 id="scheduler-modal-title" className="text-display-gradient text-base">
                 {t('scheduler.title')}
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">{t('scheduler.subtitle')}</p>
@@ -145,7 +149,7 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 hover:text-slate-900 dark:hover:text-white transition-colors"
+            className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-all duration-150 active:scale-[0.98]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -153,9 +157,9 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
 
         <div className="flex flex-1 overflow-hidden">
           {/* Queues List Sidebar */}
-          <div className="octoheft-subcard w-48 border-e border-slate-200 dark:border-slate-700 p-3 bg-slate-50/80 dark:bg-slate-900/70 flex flex-col justify-between">
-            <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-2 block mb-2">
+          <div className="octoheft-subcard w-52 border-e border-slate-200 dark:border-white/[0.08] p-3 bg-slate-50/75 dark:bg-black/20 flex flex-col justify-between gap-3">
+            <div className="space-y-1.5 overflow-y-auto pe-0.5">
+              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400 px-2 block mb-2">
                 {t('scheduler.queuesTitle')}
               </span>
               {safeQueues.map((q) => {
@@ -165,15 +169,15 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
                     type="button"
                     key={q.id}
                     onClick={() => handleSelectQueue(q)}
-                    className={`w-full text-start px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-between ${
+                    className={`octoheft-spotlight-card w-full text-start px-3 py-2 rounded-xl text-xs font-medium border transition-all duration-150 flex items-center justify-between gap-2 ${
                       isSelected
-                        ? 'bg-sky-50 dark:bg-sky-950/80 text-sky-800 dark:text-cyan-300 border border-sky-200 dark:border-cyan-500/40 font-semibold'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                        ? 'octoheft-accent-pill font-semibold shadow-sm'
+                        : 'border-slate-200/70 dark:border-white/[0.06] bg-white/70 dark:bg-white/[0.02] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/15 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     <span className="truncate">{q.name}</span>
                     {q.is_enabled && (
-                      <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="octoheft-status-dot-completed h-2 w-2 rounded-full shrink-0" />
                     )}
                   </button>
                 );
@@ -183,17 +187,17 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
             <button
               type="button"
               onClick={handleAddNewQueue}
-              className="flex items-center justify-center gap-1.5 w-full py-1.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 hover:text-sky-700 dark:hover:text-cyan-300 hover:border-sky-400 dark:hover:border-cyan-400 hover:bg-sky-50/50 dark:hover:bg-sky-950/50 transition-colors"
+              className="flex items-center justify-center gap-1.5 w-full py-2 rounded-xl border border-dashed border-slate-300 dark:border-white/15 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-[var(--accent-border)] hover:bg-slate-100/70 dark:hover:bg-white/[0.04] transition-all active:scale-[0.98]"
             >
-              <Plus className="h-3.5 w-3.5" /> {t('scheduler.addQueue')}
+              <Plus className="h-3.5 w-3.5 octoheft-accent-primary" /> {t('scheduler.addQueue')}
             </button>
           </div>
 
           {/* Queue Settings Form */}
           <form onSubmit={handleSave} className="flex-1 p-6 overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-700 gap-3">
-              <div>
-                <label htmlFor="scheduler-queue-name" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+            <div className="flex items-center justify-between pb-3.5 border-b border-slate-200 dark:border-white/[0.08] gap-3">
+              <div className="flex-1 min-w-0">
+                <label htmlFor="scheduler-queue-name" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
                   {t('scheduler.queueNameLabel')}
                 </label>
                 <input
@@ -201,32 +205,36 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 font-medium focus:border-sky-600 dark:focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  className="w-full max-w-[230px] rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-white/[0.10] px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 font-medium focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/20 transition-colors"
                 />
               </div>
 
-              {/* Master Queue Enable Toggle */}
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
-                <input
-                  id="scheduler-enable"
-                  type="checkbox"
-                  checked={isEnabled}
-                  onChange={(e) => setIsEnabled(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-sky-600 accent-sky-600 dark:accent-cyan-400 focus:ring-sky-500 cursor-pointer"
-                />
-                <label htmlFor="scheduler-enable" className="cursor-pointer select-none">
-                  {t('scheduler.enableScheduler')}
-                </label>
-              </div>
+              {/* Master Queue Enable Switch (aligned with SettingsModal) */}
+              <label
+                htmlFor="scheduler-enable"
+                className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer select-none shrink-0"
+              >
+                <span>{t('scheduler.enableScheduler')}</span>
+                <span className="relative inline-flex items-center shrink-0">
+                  <input
+                    id="scheduler-enable"
+                    type="checkbox"
+                    checked={isEnabled}
+                    onChange={(e) => setIsEnabled(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <span className="w-10 h-5 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[var(--accent-primary)]/40 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-[var(--accent-primary)]" />
+                </span>
+              </label>
             </div>
 
             {/* Concurrency Limit */}
-            <div>
-              <div className="flex justify-between items-center text-xs mb-1">
+            <div className="octoheft-subcard octoheft-spotlight-card p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/[0.08]">
+              <div className="flex justify-between items-center text-xs mb-1.5">
                 <label htmlFor="scheduler-concurrency" className="font-semibold text-slate-800 dark:text-slate-200">
                   {t('scheduler.concurrencyLabel')}
                 </label>
-                <span className="accent-neon font-mono text-sky-700 dark:text-cyan-300 font-bold">
+                <span className="accent-neon font-sans tabular-nums font-bold">
                   {maxConcurrent > 1
                     ? t('scheduler.concurrencyMany', { count: maxConcurrent })
                     : t('scheduler.concurrencyOne', { count: maxConcurrent })}
@@ -240,9 +248,9 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
                 step="1"
                 value={maxConcurrent}
                 onChange={(e) => setMaxConcurrent(parseInt(e.target.value, 10))}
-                className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-600 dark:accent-cyan-400"
+                className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer"
               />
-              <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+              <div className="flex justify-between text-[10px] font-sans tabular-nums text-slate-500 dark:text-slate-400 mt-1">
                 <span>{t('scheduler.scale1')}</span>
                 <span>{t('scheduler.scale2')}</span>
                 <span>4</span>
@@ -251,55 +259,63 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
             </div>
 
             {/* Schedule Timers */}
-            <div className="octoheft-subcard grid grid-cols-2 gap-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+            <div className="octoheft-subcard octoheft-spotlight-card grid grid-cols-2 gap-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/[0.08]">
               <div>
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2">
-                  <input
-                    id="scheduler-enable-start"
-                    type="checkbox"
-                    checked={enableStart}
-                    onChange={(e) => setEnableStart(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-sky-600 accent-sky-600 dark:accent-cyan-400 focus:ring-sky-500 cursor-pointer"
-                  />
-                  <label htmlFor="scheduler-enable-start" className="cursor-pointer select-none">
-                    {t('scheduler.startAt')}
-                  </label>
-                </div>
+                <label
+                  htmlFor="scheduler-enable-start"
+                  className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2 cursor-pointer select-none"
+                >
+                  <span>{t('scheduler.startAt')}</span>
+                  <span className="relative inline-flex items-center shrink-0">
+                    <input
+                      id="scheduler-enable-start"
+                      type="checkbox"
+                      checked={enableStart}
+                      onChange={(e) => setEnableStart(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <span className="w-9 h-5 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[var(--accent-primary)]/40 rounded-full peer peer-checked:after:translate-x-4 rtl:peer-checked:after:-translate-x-4 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-[var(--accent-primary)]" />
+                  </span>
+                </label>
                 <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-sky-600 dark:text-cyan-400" />
+                  <Clock className="h-4 w-4 octoheft-accent-primary shrink-0" />
                   <input
                     type="time"
                     aria-label={t('scheduler.startAt')}
                     disabled={!enableStart}
                     value={startTime}
                     onChange={(e) => setStartTime(e.target.value)}
-                    className="rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs text-slate-900 dark:text-slate-100 disabled:opacity-45 focus:border-sky-600 dark:focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    className="rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-white/[0.10] px-3 py-1 text-xs font-sans tabular-nums text-slate-900 dark:text-slate-100 disabled:opacity-45 focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/20"
                   />
                 </div>
               </div>
 
               <div>
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2">
-                  <input
-                    id="scheduler-enable-stop"
-                    type="checkbox"
-                    checked={enableStop}
-                    onChange={(e) => setEnableStop(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-sky-600 accent-sky-600 dark:accent-cyan-400 focus:ring-sky-500 cursor-pointer"
-                  />
-                  <label htmlFor="scheduler-enable-stop" className="cursor-pointer select-none">
-                    {t('scheduler.stopAt')}
-                  </label>
-                </div>
+                <label
+                  htmlFor="scheduler-enable-stop"
+                  className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2 cursor-pointer select-none"
+                >
+                  <span>{t('scheduler.stopAt')}</span>
+                  <span className="relative inline-flex items-center shrink-0">
+                    <input
+                      id="scheduler-enable-stop"
+                      type="checkbox"
+                      checked={enableStop}
+                      onChange={(e) => setEnableStop(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <span className="w-9 h-5 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[var(--accent-primary)]/40 rounded-full peer peer-checked:after:translate-x-4 rtl:peer-checked:after:-translate-x-4 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-[var(--accent-primary)]" />
+                  </span>
+                </label>
                 <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                  <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
                   <input
                     type="time"
                     aria-label={t('scheduler.stopAt')}
                     disabled={!enableStop}
                     value={stopTime}
                     onChange={(e) => setStopTime(e.target.value)}
-                    className="rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs text-slate-900 dark:text-slate-100 disabled:opacity-45 focus:border-sky-600 dark:focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    className="rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-white/[0.10] px-3 py-1 text-xs font-sans tabular-nums text-slate-900 dark:text-slate-100 disabled:opacity-45 focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/20"
                   />
                 </div>
               </div>
@@ -318,10 +334,10 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
                       type="button"
                       key={dayKey}
                       onClick={() => toggleDay(idx)}
-                      className={`flex-1 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors ${
+                      className={`flex-1 py-1.5 text-[11px] font-semibold rounded-lg border transition-all active:scale-[0.97] ${
                         isActive
-                          ? 'bg-sky-50 dark:bg-sky-950/80 text-sky-800 dark:text-cyan-300 border-sky-300 dark:border-cyan-500/40'
-                          : 'octoheft-subcard bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white'
+                          ? 'octoheft-accent-pill shadow-sm'
+                          : 'octoheft-subcard bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       {t(dayKey)}
@@ -338,10 +354,10 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
               </span>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <label
-                  className={`p-2.5 rounded-xl border cursor-pointer flex items-center gap-2 transition-colors ${
+                  className={`octoheft-spotlight-card p-2.5 rounded-xl border cursor-pointer flex items-center gap-2 transition-all ${
                     postAction === 'none'
-                      ? 'border-sky-300 dark:border-cyan-500/40 bg-sky-50 dark:bg-sky-950/80 text-sky-900 dark:text-cyan-200 font-semibold'
-                      : 'octoheft-subcard border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700'
+                      ? 'octoheft-accent-pill font-semibold shadow-sm'
+                      : 'octoheft-subcard border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
                   }`}
                 >
                   <input
@@ -352,15 +368,15 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
                     onChange={() => setPostAction('none')}
                     className="sr-only"
                   />
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-600 dark:text-cyan-400" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0 octoheft-accent-primary" />
                   <span>{t('scheduler.actionNone')}</span>
                 </label>
 
                 <label
-                  className={`p-2.5 rounded-xl border cursor-pointer flex items-center gap-2 transition-colors ${
+                  className={`octoheft-spotlight-card p-2.5 rounded-xl border cursor-pointer flex items-center gap-2 transition-all ${
                     postAction === 'sleeppc'
-                      ? 'border-sky-300 dark:border-cyan-500/40 bg-sky-50 dark:bg-sky-950/80 text-sky-900 dark:text-cyan-200 font-semibold'
-                      : 'octoheft-subcard border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700'
+                      ? 'octoheft-accent-pill font-semibold shadow-sm'
+                      : 'octoheft-subcard border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
                   }`}
                 >
                   <input
@@ -371,15 +387,15 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
                     onChange={() => setPostAction('sleeppc')}
                     className="sr-only"
                   />
-                  <Moon className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                  <Moon className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />
                   <span>{t('scheduler.actionSleep')}</span>
                 </label>
 
                 <label
-                  className={`p-2.5 rounded-xl border cursor-pointer flex items-center gap-2 transition-colors ${
+                  className={`octoheft-spotlight-card p-2.5 rounded-xl border cursor-pointer flex items-center gap-2 transition-all ${
                     postAction === 'shutdownpc'
-                      ? 'border-sky-300 dark:border-cyan-500/40 bg-sky-50 dark:bg-sky-950/80 text-sky-900 dark:text-cyan-200 font-semibold'
-                      : 'octoheft-subcard border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700'
+                      ? 'octoheft-accent-pill font-semibold shadow-sm'
+                      : 'octoheft-subcard border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
                   }`}
                 >
                   <input
@@ -395,10 +411,10 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
                 </label>
 
                 <label
-                  className={`p-2.5 rounded-xl border cursor-pointer flex items-center gap-2 transition-colors ${
+                  className={`octoheft-spotlight-card p-2.5 rounded-xl border cursor-pointer flex items-center gap-2 transition-all ${
                     postAction === 'exitapp'
-                      ? 'border-sky-300 dark:border-cyan-500/40 bg-sky-50 dark:bg-sky-950/80 text-sky-900 dark:text-cyan-200 font-semibold'
-                      : 'octoheft-subcard border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700'
+                      ? 'octoheft-accent-pill font-semibold shadow-sm'
+                      : 'octoheft-subcard border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
                   }`}
                 >
                   <input
@@ -416,7 +432,7 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
             </div>
 
             {/* Actions */}
-            <div className="pt-3 flex items-center justify-between border-t border-slate-200 dark:border-slate-700">
+            <div className="pt-3 flex items-center justify-between border-t border-slate-200 dark:border-white/[0.08]">
               {safeQueues.length > 1 && selectedQueueId !== 'main_queue' ? (
                 <button
                   type="button"
@@ -436,13 +452,13 @@ export const SchedulerModal: React.FC<SchedulerModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-all duration-150 active:scale-[0.98]"
                 >
                   {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-sky-700 text-white hover:bg-sky-800 dark:hover:bg-sky-600 border border-transparent dark:border-cyan-400/30 transition-colors shadow-sm shadow-sky-700/20"
+                  className="octoheft-btn-accent px-5 py-2 rounded-lg text-xs font-semibold border transition-all duration-150 active:scale-[0.98]"
                 >
                   {t('common.saveSettings')}
                 </button>

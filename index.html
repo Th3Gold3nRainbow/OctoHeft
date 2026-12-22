@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OctoHeft</title>
     <script>
@@ -13,16 +13,30 @@
             localStorage.setItem('octoheft_theme', 'dark');
             t = 'dark';
           }
+          var validSurfaces = ['midnight', 'graphite', 'oled'];
+          var s = localStorage.getItem('octoheft-surface-theme');
+          if (validSurfaces.indexOf(s) === -1) {
+            s = 'oled';
+          }
+          document.documentElement.setAttribute('data-surface', s);
+
           var isDark = t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
           if (isDark) {
             document.documentElement.classList.add('dark');
             document.documentElement.style.colorScheme = 'dark';
-            document.documentElement.style.backgroundColor = '#141416';
+            document.documentElement.style.backgroundColor =
+              s === 'oled' ? '#000000' : s === 'graphite' ? '#111214' : '#141416';
           } else {
             document.documentElement.classList.remove('dark');
             document.documentElement.style.colorScheme = 'light';
             document.documentElement.style.backgroundColor = '#f8fafc';
           }
+          var validAccents = ['crimson-blue', 'octo-blue', 'electric-cyan', 'violet', 'emerald', 'coral'];
+          var a = localStorage.getItem('octoheft_accent');
+          if (validAccents.indexOf(a) === -1) {
+            a = 'crimson-blue';
+          }
+          document.documentElement.setAttribute('data-accent', a);
         } catch(e) {}
       })();
     </script>

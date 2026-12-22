@@ -2,14 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core';
 import {
   AlertCircle,
-  CheckCircle2,
   Clapperboard,
+  ClipboardPaste,
   Cookie,
+  Cpu,
   Download,
   ExternalLink,
   Film,
   FolderOpen,
   HardDriveDownload,
+  Link2,
   Loader2,
   Music,
   Pause,
@@ -31,6 +33,7 @@ import type {
   VideoGrabberPayload,
 } from '../types';
 import { formatBytes, formatEta, formatSpeed } from '../utils';
+import { handleDelegatedSpotlightMove, handleSpotlightMove } from '../utils/spotlight';
 import { useI18n } from '../i18n';
 
 interface VideoDownloaderAddonProps {
@@ -334,6 +337,18 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
     performFetch(urlInput, matchingCtx);
   };
 
+  const handlePasteFromClipboard = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) return;
+      handleUrlChange(text);
+      setUrlValidationError(null);
+      urlInputRef.current?.focus();
+    } catch {
+      urlInputRef.current?.focus();
+    }
+  };
+
   const handleBrowseFolder = async () => {
     try {
       const chosen = await invoke<string | null>('pick_download_folder', {
@@ -417,59 +432,96 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
         {statusAnnouncement}
       </div>
 
-      {/* Header + Engine Status Card */}
-      <div className="card-surface rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/90 dark:bg-slate-900/85 backdrop-blur-md p-5 shadow-sm flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-cyan-300 border border-sky-200 dark:border-cyan-500/40">
-              <Clapperboard className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
+      {/* Compact Single-Row Header + Engine Status Pill */}
+      <div
+        onMouseMove={handleSpotlightMove}
+        className="card-surface octoheft-spotlight-card rounded-2xl border border-slate-200/90 dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/85 backdrop-blur-md px-4 py-3.5 shadow-sm flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
+      >
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <span className="octoheft-accent-pill inline-flex items-center justify-center h-9 w-9 rounded-xl border shrink-0">
+            <Clapperboard className="h-[18px] w-[18px]" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
               <h1
                 id="octomedia-heading"
-                className="text-base font-bold text-slate-900 dark:text-slate-100 leading-snug"
+                className="text-[15px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100 leading-tight truncate"
               >
                 {t('videoAddon.title')}
               </h1>
-              <p className="text-xs text-slate-600 dark:text-slate-300">{t('videoAddon.subtitle')}</p>
+              <span className="octoheft-accent-pill inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold tracking-wide border shrink-0">
+                {t('videoAddon.qualityBadge')}
+              </span>
             </div>
+            <p className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+              {t('videoAddon.subtitle')}
+            </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {checkingTools ? (
-            <span className="octoheft-subcard inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              {t('videoAddon.checkingTools')}
-            </span>
+            <div className="octoheft-subcard inline-flex items-center gap-2 ps-3 pe-1.5 py-1 rounded-full bg-slate-100/90 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 border border-slate-200/90 dark:border-white/[0.08] text-[11px] font-medium">
+              <Loader2 className="h-3 w-3 animate-spin shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">{t('videoAddon.checkingTools')}</span>
+              <button
+                type="button"
+                onClick={refreshTools}
+                disabled={true}
+                aria-label={t('videoAddon.checkingTools')}
+                className="inline-flex items-center justify-center h-6 w-6 rounded-full text-slate-400 opacity-50"
+              >
+                <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
+              </button>
+            </div>
           ) : toolsStatus?.ready ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/40 text-xs font-semibold">
-              <CheckCircle2
-                className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+            <div className="inline-flex items-center gap-2 ps-3 pe-1.5 py-1 rounded-full bg-emerald-500/[0.08] dark:bg-emerald-500/[0.10] text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-medium">
+              <span
+                className="octoheft-status-dot-completed h-1.5 w-1.5 rounded-full shrink-0"
                 aria-hidden="true"
               />
-              <span>
+              <span className="font-mono text-[11px] whitespace-nowrap">
                 {t('videoAddon.toolsReady', {
                   ytdlp: toolsStatus.ytdlp_version
                     ? `yt-dlp ${toolsStatus.ytdlp_version}`
                     : 'yt-dlp',
                 })}
               </span>
-            </span>
+              <button
+                type="button"
+                onClick={refreshTools}
+                disabled={checkingTools || settingUpTools}
+                title={t('videoAddon.checkingTools')}
+                aria-label={t('videoAddon.checkingTools')}
+                className="inline-flex items-center justify-center h-6 w-6 rounded-full text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 dark:hover:bg-emerald-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-1 transition-colors shrink-0"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+              </button>
+            </div>
           ) : (
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40 text-xs font-semibold">
-                <AlertCircle
-                  className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0"
+              <div className="inline-flex items-center gap-2 ps-3 pe-1.5 py-1 rounded-full bg-amber-500/[0.10] text-amber-900 dark:text-amber-300 border border-amber-500/25 text-[11px] font-semibold">
+                <span
+                  className="octoheft-status-dot-paused h-1.5 w-1.5 rounded-full shrink-0"
                   aria-hidden="true"
                 />
-                {t('videoAddon.toolsMissing')}
-              </span>
+                <span className="whitespace-nowrap">{t('videoAddon.toolsMissing')}</span>
+                <button
+                  type="button"
+                  onClick={refreshTools}
+                  disabled={checkingTools || settingUpTools}
+                  title={t('videoAddon.checkingTools')}
+                  aria-label={t('videoAddon.checkingTools')}
+                  className="inline-flex items-center justify-center h-6 w-6 rounded-full text-amber-800 dark:text-amber-300 hover:bg-amber-500/15 transition-colors shrink-0"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={handleSetupTools}
                 disabled={settingUpTools}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-sky-700 text-white hover:bg-sky-800 dark:hover:bg-sky-600 border border-transparent dark:border-cyan-400/30 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2 transition-colors"
+                className="octoheft-btn-accent min-h-[34px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2 transition-all active:scale-[0.98]"
               >
                 {settingUpTools ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -482,18 +534,6 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
               </button>
             </div>
           )}
-          <button
-            type="button"
-            onClick={refreshTools}
-            disabled={checkingTools || settingUpTools}
-            aria-label={t('videoAddon.checkingTools')}
-            className="octoheft-subcard min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2 transition-colors"
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${checkingTools ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-          </button>
         </div>
       </div>
 
@@ -509,27 +549,37 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
         </div>
       )}
 
-      {/* URL Extraction Form */}
+      {/* Hero URL Extraction Bar */}
       <form
         noValidate
         aria-labelledby="octomedia-heading"
         onSubmit={handleUrlSubmit}
-        className="card-surface rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/90 dark:bg-slate-900/85 backdrop-blur-md p-5 shadow-sm space-y-3"
+        onMouseMove={handleSpotlightMove}
+        className="card-surface octoheft-spotlight-card rounded-2xl border border-slate-200/90 dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/85 backdrop-blur-md p-4 sm:p-5 shadow-sm space-y-3"
       >
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="octomedia-url-input"
-            className="text-xs font-semibold text-slate-800 dark:text-slate-200 inline-block"
-          >
-            {t('videoAddon.urlLabel')}
-          </label>
-          {/* Hint placed above input so autocomplete or browser popovers do not obscure it */}
-          <span id="octomedia-url-hint" className="text-xs text-slate-600 dark:text-slate-300">
-            {t('videoAddon.urlHint')}
-          </span>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="octomedia-url-input"
+              className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400"
+            >
+              {t('videoAddon.urlLabel')}
+            </label>
+          </div>
 
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-0.5">
+          {/* Unified Modern Hero Input + Theme-Accent Submit */}
+          <div
+            className={`flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-1.5 rounded-2xl border transition-all duration-150 ${
+              showUrlError
+                ? 'border-rose-500/80 bg-rose-50/60 dark:bg-rose-950/35 ring-2 ring-rose-500/20'
+                : 'border-slate-200/95 dark:border-white/[0.10] bg-slate-50/90 dark:bg-black/40 focus-within:border-[var(--accent-primary)] focus-within:ring-2 focus-within:ring-[var(--accent-primary)]/20 focus-within:bg-white dark:focus-within:bg-black/55'
+            }`}
+          >
             <div className="relative flex-1 min-w-0 flex items-center">
+              <Link2
+                className="ms-2.5 h-4 w-4 text-slate-400 dark:text-slate-500 shrink-0 pointer-events-none"
+                aria-hidden="true"
+              />
               <input
                 ref={urlInputRef}
                 id="octomedia-url-input"
@@ -547,31 +597,39 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
                 onBlur={handleUrlBlur}
                 aria-describedby={urlDescribedBy}
                 aria-invalid={showUrlError ? 'true' : 'false'}
-                className={`w-full min-h-[44px] rounded-xl ps-3.5 ${
-                  urlInput.length > 0 ? 'pe-11' : 'pe-3.5'
-                } py-2 text-sm font-mono transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                  showUrlError
-                    ? 'border-2 border-rose-600 bg-rose-50/70 dark:bg-rose-950/60 text-slate-900 dark:text-rose-100 focus-visible:outline-rose-600'
-                    : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus-visible:outline-sky-600 dark:focus-visible:outline-cyan-400 focus:border-sky-600 dark:focus:border-cyan-400'
-                }`}
+                className="octoheft-hero-input w-full min-h-[42px] bg-transparent border-0 ps-2.5 pe-2 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
               />
-              {urlInput.length > 0 && (
+
+              <div className="flex items-center gap-1 pe-1 shrink-0">
                 <button
                   type="button"
-                  onClick={handleClearMedia}
-                  aria-label={t('videoAddon.clearUrlBtn')}
-                  title={t('videoAddon.clearUrlBtn')}
-                  className="absolute end-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center h-9 w-9 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-700/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:-outline-offset-2 transition-colors"
+                  onClick={handlePasteFromClipboard}
+                  title={t('videoAddon.pasteBtn')}
+                  aria-label={t('videoAddon.pasteBtn')}
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-[11px] font-medium border border-slate-200/90 dark:border-white/[0.08] bg-white/90 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-100/80 dark:hover:bg-white/[0.09] transition-all duration-150 active:scale-[0.97]"
                 >
-                  <X className="h-4 w-4" aria-hidden="true" />
+                  <ClipboardPaste className="h-3.5 w-3.5 octoheft-accent-primary shrink-0" aria-hidden="true" />
+                  <span>{t('videoAddon.pasteBtn')}</span>
                 </button>
-              )}
+
+                {urlInput.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearMedia}
+                    aria-label={t('videoAddon.clearUrlBtn')}
+                    title={t('videoAddon.clearUrlBtn')}
+                    className="inline-flex items-center justify-center h-8 w-8 rounded-xl text-slate-400 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-white/[0.08] transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             </div>
 
             <button
               type="submit"
               disabled={fetching}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold bg-sky-700 text-white hover:bg-sky-800 dark:hover:bg-sky-600 border border-transparent dark:border-cyan-400/30 disabled:opacity-60 shadow-sm shadow-sky-700/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2 transition-colors shrink-0"
+              className="octoheft-btn-accent min-h-[42px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl text-xs font-semibold border disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2 transition-all duration-150 active:scale-[0.98] shrink-0"
             >
               {fetching ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -582,10 +640,35 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
             </button>
           </div>
 
+          {/* Supported Platforms Subtle Pills */}
+          <div
+            id="octomedia-url-hint"
+            className="flex flex-wrap items-center gap-1.5 pt-0.5"
+          >
+            <span className="text-[11px] text-slate-400 dark:text-slate-500 me-1">
+              {t('videoAddon.supportedPlatformsLabel')}
+            </span>
+            {[
+              { label: 'YouTube', dot: 'bg-rose-500' },
+              { label: 'Twitch', dot: 'bg-violet-500' },
+              { label: 'Vimeo', dot: 'bg-sky-500' },
+              { label: 'X / Twitter', dot: 'bg-slate-500 dark:bg-slate-300' },
+              { label: t('videoAddon.platformDirectStreams'), dot: 'bg-emerald-500' },
+            ].map((plat) => (
+              <span
+                key={plat.label}
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-medium bg-slate-100/90 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/[0.07]"
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${plat.dot} opacity-80`} aria-hidden="true" />
+                <span>{plat.label}</span>
+              </span>
+            ))}
+          </div>
+
           {showUrlError && (
             <p
               id="octomedia-url-error"
-              className="text-xs font-medium text-rose-700 dark:text-rose-300 flex items-center gap-1.5 pt-1"
+              className="text-xs font-medium text-rose-700 dark:text-rose-300 flex items-center gap-1.5 pt-0.5"
             >
               <AlertCircle
                 className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400 shrink-0"
@@ -615,12 +698,91 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
         )}
       </form>
 
-      {/* Media Preview + Responsive Format Selection Table */}
-      {mediaInfo ? (
-        <div className="card-surface rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-5 shadow-sm space-y-5">
+      {/* Media Preview + Responsive Format Selection Table (with OLED Skeleton Loader) */}
+      {fetching ? (
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label={t('videoAddon.loadingFormatsAria')}
+          className="card-surface rounded-2xl border border-slate-200/90 dark:border-white/[0.08] bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-5 shadow-sm space-y-5"
+        >
+          <span className="visually-hidden">{t('videoAddon.loadingFormatsAria')}</span>
+
+          {/* Skeleton Metadata Header (16:9 Thumbnail + Title & Badges) */}
+          <div className="flex flex-col sm:flex-row gap-4 items-start">
+            <div className="octoheft-skeleton w-full sm:w-44 aspect-video rounded-xl border border-slate-200/70 dark:border-white/[0.06] shrink-0" />
+
+            <div className="flex-1 min-w-0 w-full space-y-3 pt-0.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 space-y-2">
+                  <div className="octoheft-skeleton h-5 w-4/5 rounded-md" />
+                  <div className="octoheft-skeleton h-4 w-2/5 rounded-md" />
+                </div>
+                <div className="octoheft-skeleton h-9 w-24 rounded-lg shrink-0" />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <div className="octoheft-skeleton h-6 w-28 rounded-full" />
+                <div className="octoheft-skeleton h-6 w-20 rounded-full" />
+                <div className="octoheft-skeleton h-6 w-24 rounded-full" />
+              </div>
+            </div>
+          </div>
+
+          {/* Skeleton Mode / Quick Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="octoheft-skeleton h-8 w-28 rounded-lg" />
+            <div className="octoheft-skeleton h-8 w-24 rounded-lg" />
+            <div className="octoheft-skeleton h-8 w-24 rounded-lg" />
+          </div>
+
+          {/* Skeleton Format Table Rows (Prevents Layout Shift) */}
+          <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.07] overflow-hidden">
+            <div className="grid grid-cols-12 gap-3 px-4 py-2.5 bg-slate-50/90 dark:bg-white/[0.02] border-b border-slate-200/80 dark:border-white/[0.06]">
+              <div className="octoheft-skeleton col-span-4 h-3 w-20 rounded" />
+              <div className="octoheft-skeleton col-span-3 h-3 w-16 rounded" />
+              <div className="octoheft-skeleton col-span-2 h-3 w-14 rounded" />
+              <div className="octoheft-skeleton col-span-3 h-3 w-16 rounded ms-auto" />
+            </div>
+            <div className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+              {[0, 1, 2, 3, 4].map((rowIdx) => (
+                <div
+                  key={rowIdx}
+                  className="grid grid-cols-12 items-center gap-3 px-4 py-3"
+                >
+                  <div className="col-span-4 flex items-center gap-2.5">
+                    <div className="octoheft-skeleton h-4 w-4 rounded-full shrink-0" />
+                    <div className="octoheft-skeleton h-4 w-24 rounded-md" />
+                    <div className="octoheft-skeleton h-4 w-10 rounded-full" />
+                  </div>
+                  <div className="col-span-3">
+                    <div className="octoheft-skeleton h-3.5 w-24 rounded" />
+                  </div>
+                  <div className="col-span-2">
+                    <div className="octoheft-skeleton h-5 w-12 rounded-md" />
+                  </div>
+                  <div className="col-span-3 flex justify-end">
+                    <div className="octoheft-skeleton h-3.5 w-16 rounded" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Skeleton Footer CTA Bar */}
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <div className="octoheft-skeleton h-4 w-48 rounded" />
+            <div className="octoheft-skeleton h-11 w-40 rounded-xl" />
+          </div>
+        </div>
+      ) : mediaInfo ? (
+        <div
+          onMouseMove={handleSpotlightMove}
+          className="card-surface octoheft-spotlight-card octoheft-view-enter rounded-2xl border border-slate-200/90 dark:border-white/[0.08] bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-5 shadow-sm space-y-5"
+        >
           {/* Metadata Header */}
           <div className="flex flex-col sm:flex-row gap-4 items-start">
-            <div className="octoheft-subcard w-full sm:w-44 aspect-video rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+            <div className="octoheft-subcard w-full sm:w-44 aspect-video rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/[0.08] flex items-center justify-center shrink-0">
               {mediaInfo.thumbnail && !thumbFailed ? (
                 <img
                   src={mediaInfo.thumbnail}
@@ -633,18 +795,18 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
               )}
             </div>
 
-            <div className="flex-1 min-w-0 space-y-2">
+            <div className="flex-1 min-w-0 space-y-2.5">
               <div className="flex flex-wrap items-start justify-between gap-2.5">
                 <h2
                   id="octomedia-media-title"
-                  className="text-base font-bold text-slate-900 dark:text-slate-100 leading-snug break-words flex-1 min-w-0"
+                  className="text-base font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100 leading-snug break-words flex-1 min-w-0"
                 >
                   {mediaInfo.title}
                 </h2>
                 <button
                   type="button"
                   onClick={handleClearMedia}
-                  className="octoheft-subcard min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-700 dark:hover:text-rose-300 border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-500/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2 transition-colors shrink-0"
+                  className="octoheft-subcard min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-700 dark:hover:text-rose-300 border border-slate-200 dark:border-white/[0.08] hover:border-rose-200 dark:hover:border-rose-500/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2 transition-colors shrink-0"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{t('videoAddon.cancelVideoBtn')}</span>
@@ -653,22 +815,22 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 {mediaInfo.uploader && (
-                  <span className="octoheft-subcard px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-medium">
+                  <span className="octoheft-subcard px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.05] text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-white/[0.08] font-medium text-[11px]">
                     {mediaInfo.uploader}
                   </span>
                 )}
                 {mediaInfo.extractor && (
-                  <span className="px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/80 text-sky-800 dark:text-cyan-300 border border-sky-200 dark:border-cyan-500/40 font-semibold uppercase text-[11px]">
+                  <span className="octoheft-accent-pill px-2.5 py-0.5 rounded-full border font-semibold uppercase text-[10.5px] font-mono">
                     {mediaInfo.extractor}
                   </span>
                 )}
                 {mediaInfo.duration_formatted && (
-                  <span className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/40 font-mono text-[11px] font-semibold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-violet-500/[0.08] dark:bg-violet-500/[0.12] text-violet-700 dark:text-violet-300 border border-violet-500/20 font-mono tabular-nums text-[11px] font-semibold">
                     {t('videoAddon.durationLabel')}: {mediaInfo.duration_formatted}
                   </span>
                 )}
                 {hasSessionCookies && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/40 text-[11px] font-medium">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-medium">
                     <Cookie
                       className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
                       aria-hidden="true"
@@ -685,7 +847,7 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
             tabIndex={0}
             role="region"
             aria-labelledby="octomedia-formats-caption"
-            className="octomedia-table-wrapper octoheft-subcard rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 dark:focus-visible:outline-cyan-400 focus-visible:outline-offset-2"
+            className="octomedia-table-wrapper octoheft-subcard rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2"
           >
             <table
               className="octomedia-formats-table text-xs text-start"
@@ -699,30 +861,30 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
             >
               <caption
                 id="octomedia-formats-caption"
-                className="text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/90 px-4 py-2.5 border-b border-slate-200 dark:border-slate-700 text-start"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/90 px-4 py-2.5 border-b border-slate-200 dark:border-white/[0.07] text-start"
               >
                 {t('videoAddon.tableCaption')} ({mediaInfo.formats.length})
               </caption>
-              <thead className="bg-slate-50/95 dark:bg-slate-900 text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+              <thead className="bg-slate-50/95 dark:bg-slate-900 text-[10.5px] uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.07]">
                 <tr>
-                  <th scope="col" className="px-3 py-2.5 w-14 text-center border-b border-slate-200 dark:border-slate-700">
+                  <th scope="col" className="px-3 py-2.5 w-14 text-center border-b border-slate-200 dark:border-white/[0.07]">
                     {t('videoAddon.colSelect')}
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-start border-b border-slate-200 dark:border-slate-700">
+                  <th scope="col" className="px-3 py-2.5 text-start border-b border-slate-200 dark:border-white/[0.07]">
                     {t('videoAddon.colQuality')}
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-start border-b border-slate-200 dark:border-slate-700">
+                  <th scope="col" className="px-3 py-2.5 text-start border-b border-slate-200 dark:border-white/[0.07]">
                     {t('videoAddon.colCodecs')}
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-start border-b border-slate-200 dark:border-slate-700">
+                  <th scope="col" className="px-3 py-2.5 text-start border-b border-slate-200 dark:border-white/[0.07]">
                     {t('videoAddon.colContainer')}
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-end border-b border-slate-200 dark:border-slate-700">
+                  <th scope="col" className="px-3 py-2.5 text-end border-b border-slate-200 dark:border-white/[0.07]">
                     {t('videoAddon.colSize')}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                 {mediaInfo.formats.map((fmt) => {
                   const isSelected = selectedFormat?.id === fmt.id;
                   const radioId = `octomedia-fmt-${fmt.id}`;
@@ -732,12 +894,12 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
                       key={fmt.id}
                       className={`transition-colors ${
                         isSelected
-                          ? 'octomedia-row-selected bg-sky-50/90 dark:bg-sky-950/60'
+                          ? 'octomedia-row-selected octoheft-accent-row-selected'
                           : 'bg-white dark:bg-slate-900 hover:bg-slate-50/80 dark:hover:bg-slate-800/70'
                       }`}
                     >
                       <td className="px-3 py-1 text-center align-middle">
-                        <div className="min-h-[44px] flex items-center justify-center">
+                        <div className="min-h-[42px] flex items-center justify-center">
                           <input
                             type="radio"
                             id={radioId}
@@ -745,7 +907,7 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
                             checked={isSelected}
                             onChange={() => setSelectedFormatId(fmt.id)}
                             aria-label={`${fmt.label} ${fmt.container.toUpperCase()}`}
-                            className="h-4 w-4 accent-sky-700 dark:accent-cyan-400 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2"
+                            className="h-4 w-4 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2"
                           />
                         </div>
                       </td>
@@ -753,40 +915,40 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
                       <th scope="row" className="px-3 py-1 font-medium text-slate-900 dark:text-slate-100 align-middle">
                         <label
                           htmlFor={radioId}
-                          className="min-h-[44px] flex items-center flex-wrap gap-2 cursor-pointer py-1"
+                          className="min-h-[42px] flex items-center flex-wrap gap-2 cursor-pointer py-1"
                         >
                           {fmt.audio_only ? (
-                            <Music className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                            <Music className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                           ) : (
-                            <Film className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+                            <Film className="h-4 w-4 octoheft-accent-primary shrink-0" aria-hidden="true" />
                           )}
                           <span className="font-semibold text-slate-900 dark:text-slate-100">{fmt.label}</span>
                           {fmt.recommended && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 dark:bg-sky-950/80 text-sky-800 dark:text-cyan-300 border border-sky-300 dark:border-cyan-500/40">
-                              <Sparkles className="h-3 w-3 text-sky-600 dark:text-cyan-400" aria-hidden="true" />
+                            <span className="octoheft-accent-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border">
+                              <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
                               {t('videoAddon.recommended')}
                             </span>
                           )}
                           {fmt.audio_only && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-500/40">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                               {t('videoAddon.audioOnlyBadge')}
                             </span>
                           )}
                         </label>
                       </th>
 
-                      <td data-col="codecs" className="px-3 py-2 text-slate-700 dark:text-slate-300 font-mono align-middle">
+                      <td data-col="codecs" className="px-3 py-2 text-slate-600 dark:text-slate-300 font-mono text-[11px] align-middle">
                         {fmt.audio_only ? fmt.acodec : `${fmt.vcodec} + ${fmt.acodec}`}
                       </td>
 
                       <td data-col="format" className="px-3 py-2 align-middle">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded-md font-mono text-[11px] font-bold uppercase border ${
+                          className={`inline-block px-2 py-0.5 rounded-md font-mono text-[10.5px] font-bold uppercase border ${
                             fmt.container === 'mp4' || fmt.container === 'm4a'
-                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                              ? 'bg-slate-100 dark:bg-white/[0.05] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-white/[0.10]'
                               : fmt.container === 'webm' || fmt.container === 'opus'
-                              ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40'
-                              : 'bg-amber-50 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-500/40'
+                              ? 'bg-violet-500/[0.08] dark:bg-violet-500/[0.12] text-violet-700 dark:text-violet-300 border-violet-500/25'
+                              : 'bg-amber-500/[0.08] dark:bg-amber-500/[0.12] text-amber-800 dark:text-amber-300 border-amber-500/25'
                           }`}
                         >
                           .{fmt.container}
@@ -795,7 +957,7 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
 
                       <td
                         data-col="size"
-                        className="px-3 py-2 text-end font-mono font-semibold text-slate-800 dark:text-slate-200 align-middle"
+                        className="px-3 py-2 text-end font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200 align-middle"
                       >
                         {fmt.filesize_bytes && fmt.filesize_bytes > 0
                           ? formatBytes(fmt.filesize_bytes)
@@ -821,7 +983,7 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
                 value={customFileName}
                 onChange={(e) => setCustomFileName(e.target.value)}
                 placeholder={t('videoAddon.fileNamePlaceholder')}
-                className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs text-slate-900 dark:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 dark:focus-visible:outline-cyan-400 focus-visible:outline-offset-2"
+                className="min-h-[42px] rounded-xl border border-slate-300 dark:border-white/[0.10] bg-white dark:bg-slate-800 px-3.5 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/20 transition-colors"
               />
             </div>
 
@@ -843,12 +1005,12 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
                     setSaveDir(e.target.value);
                     setUserPickedDir(true);
                   }}
-                  className="flex-1 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2 text-xs font-mono text-slate-800 dark:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 dark:focus-visible:outline-cyan-400 focus-visible:outline-offset-2"
+                  className="flex-1 min-h-[42px] rounded-xl border border-slate-300 dark:border-white/[0.10] bg-slate-50 dark:bg-slate-800 px-3.5 py-2 text-xs font-mono text-slate-800 dark:text-slate-100 focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/20 transition-colors"
                 />
                 <button
                   type="button"
                   onClick={handleBrowseFolder}
-                  className="octoheft-subcard min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2 transition-colors shrink-0"
+                  className="octoheft-subcard min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-white/[0.10] bg-white dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-[var(--accent-border)] hover:bg-slate-50 dark:hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2 transition-colors shrink-0"
                 >
                   <FolderOpen className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                   <span>{t('videoAddon.browseBtn')}</span>
@@ -878,7 +1040,7 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
               type="button"
               onClick={handleStartDownload}
               disabled={startingDownload || !selectedFormat}
-              className="min-h-[44px] inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold bg-sky-700 text-white hover:bg-sky-800 dark:hover:bg-sky-600 border border-transparent dark:border-cyan-400/30 disabled:opacity-55 shadow-sm shadow-sky-700/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2 transition-colors"
+              className="octoheft-btn-accent min-h-[44px] inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold border disabled:opacity-55 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2 transition-all duration-150 active:scale-[0.98]"
             >
               {startingDownload ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -892,25 +1054,90 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
           </div>
         </div>
       ) : (
-        /* Empty Prompt State */
-        <div className="card-surface rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/75 dark:bg-slate-900/60 p-10 text-center space-y-2.5">
-          <HardDriveDownload
-            className="h-10 w-10 text-sky-600 dark:text-cyan-400 mx-auto"
-            aria-hidden="true"
-          />
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            {t('videoAddon.emptyTitle')}
-          </h2>
-          <p className="text-xs text-slate-600 dark:text-slate-300 max-w-lg mx-auto leading-relaxed">
-            {t('videoAddon.emptyDesc')}
-          </p>
+        /* Modernized v3 Empty State with Luminous Halo & 3 Capability Mini-Cards */
+        <div
+          onMouseMove={handleDelegatedSpotlightMove}
+          className="card-surface octoheft-spotlight-card rounded-2xl border border-slate-200/90 dark:border-white/[0.08] bg-white/85 dark:bg-slate-900/80 backdrop-blur-md px-6 py-10 text-center shadow-sm"
+        >
+          <div className="flex flex-col items-center">
+            <div className="relative mb-4">
+              <div aria-hidden="true" className="octoheft-empty-halo-ring" />
+              <div
+                style={{
+                  boxShadow: '0 0 28px -6px rgba(var(--accent-rgb), 0.45)',
+                }}
+                className="relative z-[1] flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200/90 dark:border-white/[0.10] bg-white/95 dark:bg-[#0c0d12]"
+              >
+                <HardDriveDownload
+                  className="h-6 w-6 octoheft-accent-primary"
+                  aria-hidden="true"
+                />
+              </div>
+            </div>
+
+            <h2 className="text-display-gradient text-lg sm:text-xl">
+              {t('videoAddon.emptyTitle')}
+            </h2>
+
+            <p className="text-xs text-slate-500 dark:text-[#94a3b8] max-w-md mx-auto mt-2 leading-relaxed">
+              {t('videoAddon.emptyDesc')}
+            </p>
+
+            {/* 3 Capability Mini-Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full max-w-2xl mt-7 text-start">
+              <div className="octoheft-subcard octoheft-spotlight-card rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.02] p-3.5 flex items-start gap-2.5">
+                <span className="octoheft-accent-pill inline-flex items-center justify-center h-8 w-8 rounded-lg border shrink-0">
+                  <Film className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                    {t('videoAddon.cap4kTitle')}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                    {t('videoAddon.cap4kDesc')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="octoheft-subcard octoheft-spotlight-card rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.02] p-3.5 flex items-start gap-2.5">
+                <span className="inline-flex items-center justify-center h-8 w-8 rounded-lg border bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] border-emerald-500/20 text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <Music className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                    {t('videoAddon.capAudioTitle')}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                    {t('videoAddon.capAudioDesc')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="octoheft-subcard octoheft-spotlight-card rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.02] p-3.5 flex items-start gap-2.5">
+                <span className="inline-flex items-center justify-center h-8 w-8 rounded-lg border bg-violet-500/[0.08] dark:bg-violet-500/[0.12] border-violet-500/20 text-violet-600 dark:text-violet-400 shrink-0">
+                  <Cpu className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                    {t('videoAddon.capMuxTitle')}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                    {t('videoAddon.capMuxDesc')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
       {/* Live OctoMedia Transfers Monitor */}
       {activeOctoMediaTasks.length > 0 && (
-        <div className="card-surface rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/90 dark:bg-slate-900/85 backdrop-blur-md p-5 shadow-sm space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+        <div
+          onMouseMove={handleDelegatedSpotlightMove}
+          className="card-surface rounded-2xl border border-slate-200/90 dark:border-white/[0.08] bg-white/90 dark:bg-slate-900/85 backdrop-blur-md p-5 shadow-sm space-y-3"
+        >
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
             {t('videoAddon.activeTransferTitle')}
           </h2>
           <div className="space-y-3">
@@ -926,17 +1153,19 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
               return (
                 <div
                   key={tk.id}
-                  className="octoheft-subcard rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 p-3.5 space-y-2.5"
+                  className="octoheft-subcard octoheft-spotlight-card rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/80 dark:bg-slate-800/80 p-3.5 space-y-2.5"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <div className="text-xs font-semibold tracking-[-0.02em] text-slate-900 dark:text-slate-100 truncate">
                         {tk.file_name}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 flex flex-wrap gap-3 mt-0.5">
+                      <div className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300 flex flex-wrap gap-3 mt-0.5">
                         <span>{t(`status.${tk.status}` as Parameters<typeof t>[0])}</span>
                         {tk.media_info?.video_resolution && (
-                          <span>{tk.media_info.video_resolution}</span>
+                          <span className="octoheft-accent-pill px-1.5 rounded text-[10px] font-bold border">
+                            {tk.media_info.video_resolution}
+                          </span>
                         )}
                         <span>
                           {formatBytes(tk.downloaded_bytes)}
@@ -954,7 +1183,7 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
                         <button
                           type="button"
                           onClick={() => onPauseTask(tk.id)}
-                          className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40 hover:bg-amber-100 dark:hover:bg-amber-900/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2"
+                          className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/[0.10] text-amber-800 dark:text-amber-300 border border-amber-500/25 hover:bg-amber-500/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2 transition-colors"
                         >
                           <Pause className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>
@@ -966,7 +1195,7 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
                         <button
                           type="button"
                           onClick={() => onResumeTask(tk.id)}
-                          className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 dark:bg-sky-950/80 text-sky-800 dark:text-cyan-300 border border-sky-200 dark:border-cyan-500/40 hover:bg-sky-100 dark:hover:bg-sky-900/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2"
+                          className="octoheft-accent-pill min-h-[34px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2 transition-all"
                         >
                           <Play className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>
@@ -979,9 +1208,9 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
                       <button
                         type="button"
                         onClick={() => onInspectTask(tk.id)}
-                        className="octoheft-subcard min-h-[36px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2"
+                        className="octoheft-subcard min-h-[34px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-white/[0.08] hover:border-[var(--accent-border)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2 transition-colors"
                       >
-                        <ExternalLink className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-400" aria-hidden="true" />
+                        <ExternalLink className="h-3.5 w-3.5 octoheft-accent-primary" aria-hidden="true" />
                         <span>
                           {t('videoAddon.viewDetailsBtn')}
                           <span className="visually-hidden"> {tk.file_name}</span>
@@ -991,7 +1220,7 @@ export const VideoDownloaderAddon: React.FC<VideoDownloaderAddonProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenFolder(tk.save_path)}
-                        className="octoheft-subcard min-h-[36px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2"
+                        className="octoheft-subcard min-h-[34px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-white/[0.08] hover:border-amber-400/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] focus-visible:outline-offset-2 transition-colors"
                       >
                         <FolderOpen className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                         <span>

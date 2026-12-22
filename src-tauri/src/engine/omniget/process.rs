@@ -161,9 +161,92 @@ pub fn managed_bin_dir() -> PathBuf {
     PathBuf::from(".").join("bin")
 }
 
+fn is_windows_system_dir(path: &Path) -> bool {
+    let norm = path.to_string_lossy().replace('/', "\\").to_ascii_lowercase();
+    norm.contains("\\windows\\system32")
+        || norm.contains("\\windows\\syswow64")
+        || norm.ends_with("\\windows")
+        || norm.starts_with("c:\\windows\\")
+        || norm == "c:\\windows"
+        || norm.contains("\\program files")
+}
+
+/// Returns a deterministic, user-writable temporary directory for OctoMedia child processes
+/// (`yt-dlp`, `ffmpeg`, `ffprobe`), ensuring it exists on disk and never points to
+/// protected Windows directories such as `C:\WINDOWS\system32` or `Program Files`.
+pub fn get_writable_temp_dir() -> PathBuf {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+
+    let sys_temp = std::env::temp_dir();
+    if !is_windows_system_dir(&sys_temp) {
+        candidates.push(sys_temp.join("OctoHeft"));
+    }
+
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        let trimmed = local_app_data.trim();
+        if !trimmed.is_empty() {
+            candidates.push(PathBuf::from(trimmed).join("OctoHeft").join("tmp"));
+        }
+    }
+
+    if let Ok(userprofile) = std::env::var("USERPROFILE") {
+        let trimmed = userprofile.trim();
+        if !trimmed.is_empty() {
+            candidates.push(
+                PathBuf::from(trimmed)
+                    .join("AppData")
+                    .join("Local")
+                    .join("OctoHeft")
+                    .join("tmp"),
+            );
+        }
+    }
+
+    if let Some(parent) = managed_bin_dir().parent() {
+        let fallback = parent.join("tmp");
+        if !is_windows_system_dir(&fallback) {
+            candidates.push(fallback);
+        }
+    }
+
+    for dir in candidates {
+        if std::fs::create_dir_all(&dir).is_ok() {
+            return dir;
+        }
+    }
+
+    let last_resort = std::env::temp_dir().join("OctoHeft");
+    let _ = std::fs::create_dir_all(&last_resort);
+    last_resort
+}
+
+/// Returns a guaranteed-writable cache directory for `yt-dlp --cache-dir`.
+pub fn get_writable_cache_dir() -> PathBuf {
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        let trimmed = local_app_data.trim();
+        if !trimmed.is_empty() {
+            let dir = PathBuf::from(trimmed)
+                .join("OctoHeft")
+                .join("cache")
+                .join("yt-dlp");
+            if std::fs::create_dir_all(&dir).is_ok() {
+                return dir;
+            }
+        }
+    }
+
+    let fallback = get_writable_temp_dir().join("yt-dlp-cache");
+    let _ = std::fs::create_dir_all(&fallback);
+    fallback
+}
+
 pub fn build_std_command(exe: &Path, tools: &ResolvedTools) -> std::process::Command {
+    let tmp_dir = get_writable_temp_dir();
     let mut cmd = std::process::Command::new(exe);
-    cmd.env_remove("PYTHONHOME")
+    cmd.current_dir(&tmp_dir)
+        .env("TMP", &tmp_dir)
+        .env("TEMP", &tmp_dir)
+        .env_remove("PYTHONHOME")
         .env_remove("PYTHONPATH")
         .env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONUTF8", "1");
@@ -180,8 +263,12 @@ pub fn build_std_command(exe: &Path, tools: &ResolvedTools) -> std::process::Com
 }
 
 pub fn build_tokio_command(exe: &Path, tools: &ResolvedTools) -> tokio::process::Command {
+    let tmp_dir = get_writable_temp_dir();
     let mut cmd = tokio::process::Command::new(exe);
-    cmd.env_remove("PYTHONHOME")
+    cmd.current_dir(&tmp_dir)
+        .env("TMP", &tmp_dir)
+        .env("TEMP", &tmp_dir)
+        .env_remove("PYTHONHOME")
         .env_remove("PYTHONPATH")
         .env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONUTF8", "1");
@@ -441,15 +528,25 @@ async fn install_ffmpeg_essentials(client: &reqwest::Client, bin_dir: &Path) -> 
     let zip_url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
     let sha_url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256";
 
-    let expected_sha = match client.get(sha_url).send().await {
-        Ok(resp) if resp.status().is_success() => resp
-            .text()
-            .await
-            .ok()
-            .and_then(|txt| txt.split_whitespace().next().map(|s| s.trim().to_string()))
-            .filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit())),
-        _ => None,
-    };
+    // Fail-closed: require reachable, valid 64-hex SHA-256 checksum BEFORE downloading FFmpeg
+    let sha_text = client
+        .get(sha_url)
+        .send()
+        .await
+        .map_err(|e| format!("Failed fetching FFmpeg SHA-256 checksum: {}", e))?
+        .error_for_status()
+        .map_err(|e| format!("FFmpeg SHA-256 checksum HTTP error: {}", e))?
+        .text()
+        .await
+        .map_err(|e| format!("Failed reading FFmpeg SHA-256 checksum: {}", e))?;
+
+    let expected_sha = sha_text
+        .split_whitespace()
+        .next()
+        .map(|s| s.trim())
+        .filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()))
+        .ok_or_else(|| "Invalid FFmpeg SHA-256 format".to_string())?
+        .to_string();
 
     let bytes = client
         .get(zip_url)
@@ -462,32 +559,41 @@ async fn install_ffmpeg_essentials(client: &reqwest::Client, bin_dir: &Path) -> 
         .await
         .map_err(|e| format!("Failed reading FFmpeg archive: {}", e))?;
 
-    if let Some(ref exp) = expected_sha {
-        let actual = hex::encode(Sha256::digest(&bytes));
-        if !actual.eq_ignore_ascii_case(exp) {
-            return Err(format!(
-                "FFmpeg zip SHA-256 mismatch (expected {}, got {})",
-                exp, actual
-            ));
-        }
+    let actual = hex::encode(Sha256::digest(&bytes));
+    if !actual.eq_ignore_ascii_case(&expected_sha) {
+        return Err(format!(
+            "FFmpeg zip SHA-256 mismatch (expected {}, got {})",
+            expected_sha, actual
+        ));
     }
 
-    let temp_dir = std::env::temp_dir().join(format!("octoheft_ff_setup_{}", uuid::Uuid::new_v4()));
+    let temp_dir = get_writable_temp_dir().join(format!("ff_setup_{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
     let zip_path = temp_dir.join("ffmpeg.zip");
-    std::fs::write(&zip_path, &bytes).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::write(&zip_path, &bytes) {
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        return Err(e.to_string());
+    }
 
     let extract_dir = temp_dir.join("extracted");
-    std::fs::create_dir_all(&extract_dir).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::create_dir_all(&extract_dir) {
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        return Err(e.to_string());
+    }
 
-    extract_zip_archive(&zip_path, &extract_dir).await?;
+    if let Err(e) = extract_zip_archive(&zip_path, &extract_dir).await {
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        return Err(e);
+    }
 
     let mut copied = 0usize;
     for target_bin in ["ffmpeg.exe", "ffprobe.exe"] {
         if let Some(found) = find_file_recursive(&extract_dir, target_bin) {
             let dest = bin_dir.join(target_bin);
-            std::fs::copy(&found, &dest)
-                .map_err(|e| format!("Failed copying {}: {}", target_bin, e))?;
+            if let Err(e) = std::fs::copy(&found, &dest) {
+                let _ = std::fs::remove_dir_all(&temp_dir);
+                return Err(format!("Failed copying {}: {}", target_bin, e));
+            }
             copied += 1;
         }
     }
@@ -537,7 +643,7 @@ async fn install_deno_verified(client: &reqwest::Client, bin_dir: &Path) -> Resu
         return Err(format!("Deno SHA-256 mismatch (expected {}, got {})", expected, actual));
     }
 
-    let temp_dir = std::env::temp_dir().join(format!("octoheft_deno_setup_{}", uuid::Uuid::new_v4()));
+    let temp_dir = get_writable_temp_dir().join(format!("deno_setup_{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
     let zip_path = temp_dir.join("deno.zip");
     std::fs::write(&zip_path, &bytes).map_err(|e| e.to_string())?;
@@ -553,8 +659,12 @@ async fn install_deno_verified(client: &reqwest::Client, bin_dir: &Path) -> Resu
 async fn extract_zip_archive(zip_path: &Path, dest_dir: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
+        let tmp_dir = get_writable_temp_dir();
         let mut tar_cmd = tokio::process::Command::new("tar");
         tar_cmd
+            .current_dir(dest_dir)
+            .env("TMP", &tmp_dir)
+            .env("TEMP", &tmp_dir)
             .arg("-xf")
             .arg(zip_path)
             .arg("-C")
@@ -568,6 +678,9 @@ async fn extract_zip_archive(zip_path: &Path, dest_dir: &Path) -> Result<(), Str
 
         let mut ps_cmd = tokio::process::Command::new("powershell");
         ps_cmd
+            .current_dir(dest_dir)
+            .env("TMP", &tmp_dir)
+            .env("TEMP", &tmp_dir)
             .args([
                 "-NoProfile",
                 "-NonInteractive",
@@ -653,12 +766,22 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210  yt-dlp.exe
     fn test_discover_local_tools_smoke() {
         let tools = ResolvedTools::discover();
         assert!(!tools.managed_bin_dir.as_os_str().is_empty());
-        // Check that command builder strips PYTHONHOME and keeps UTF-8 env
+        let tmp_dir = get_writable_temp_dir();
+        assert!(tmp_dir.is_dir());
+        assert!(!is_windows_system_dir(&tmp_dir));
+        // Check that command builder forces writable cwd, TMP/TEMP, strips PYTHONHOME, and keeps UTF-8 env
         let cmd = build_std_command(Path::new("yt-dlp.exe"), &tools);
+        assert_eq!(cmd.get_current_dir(), Some(tmp_dir.as_path()));
         let envs: Vec<_> = cmd.get_envs().collect();
         assert!(envs
             .iter()
             .any(|(k, v)| *k == "PYTHONUTF8" && *v == Some(std::ffi::OsStr::new("1"))));
+        assert!(envs
+            .iter()
+            .any(|(k, v)| *k == "TMP" && *v == Some(tmp_dir.as_os_str())));
+        assert!(envs
+            .iter()
+            .any(|(k, v)| *k == "TEMP" && *v == Some(tmp_dir.as_os_str())));
     }
 }
 

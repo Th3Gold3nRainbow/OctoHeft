@@ -1,36 +1,34 @@
-Var BrowserExtCheckbox
-Var BrowserExtCheckboxState
 Var EscapedInstDir
-Var DetectedBrowserExe
-Var DetectedBrowserArgs
 Var OctoHeftLangCode
-
-!macro NSIS_HOOK_LANGSTRINGS
-  LangString BrowserExtCheckboxText ${LANG_ENGLISH} "Integrate and activate browser extension"
-  LangString BrowserExtCheckboxText ${LANG_FRENCH} "Intégrer et activer l'extension navigateur"
-  LangString BrowserExtCheckboxText ${LANG_SPANISH} "Integrar y activar la extensión del navegador"
-  LangString BrowserExtCheckboxText ${LANG_GERMAN} "Browser-Erweiterung integrieren und aktivieren"
-  LangString BrowserExtCheckboxText ${LANG_ARABIC} "دمج وتفعيل إضافة المتصفح"
-  LangString BrowserExtCheckboxText ${LANG_RUSSIAN} "Интегрировать и активировать расширение браузера"
-  LangString BrowserExtCheckboxText ${LANG_SIMPCHINESE} "集成并启用浏览器扩展程序"
-!macroend
 
 !macro NSIS_HOOK_POSTINSTALL
   ; Persist NSIS installer UI language so first launch matches the user's selected setup language
   StrCpy $OctoHeftLangCode "en"
   ${If} $LANGUAGE = ${LANG_FRENCH}
+  ${OrIf} $LANGUAGE = 1036
     StrCpy $OctoHeftLangCode "fr"
   ${ElseIf} $LANGUAGE = ${LANG_SPANISH}
+  ${OrIf} $LANGUAGE = 1034
+  ${OrIf} $LANGUAGE = 3082
     StrCpy $OctoHeftLangCode "es"
   ${ElseIf} $LANGUAGE = ${LANG_GERMAN}
+  ${OrIf} $LANGUAGE = 1031
     StrCpy $OctoHeftLangCode "de"
-  ${ElseIf} $LANGUAGE = ${LANG_ARABIC}
-    StrCpy $OctoHeftLangCode "ar"
   ${ElseIf} $LANGUAGE = ${LANG_RUSSIAN}
+  ${OrIf} $LANGUAGE = 1049
     StrCpy $OctoHeftLangCode "ru"
   ${ElseIf} $LANGUAGE = ${LANG_SIMPCHINESE}
+  ${OrIf} $LANGUAGE = 2052
     StrCpy $OctoHeftLangCode "zh"
+  ${ElseIf} $LANGUAGE = ${LANG_ARABIC}
+  ${OrIf} $LANGUAGE = 1025
+    StrCpy $OctoHeftLangCode "ar"
   ${EndIf}
+
+  ; Write chosen 2-letter installer language code next to OctoHeft.exe for first-launch sync
+  FileOpen $0 "$INSTDIR\install_lang.txt" w
+  FileWrite $0 "$OctoHeftLangCode"
+  FileClose $0
 
   WriteRegStr HKCU "Software\OctoHeft" "Language" "$OctoHeftLangCode"
   ${If} $UpdateMode <> 1
@@ -69,6 +67,7 @@ Var OctoHeftLangCode
   FileWrite $0 '  "path": "$EscapedInstDir\\OctoHeft.exe",$\r$\n'
   FileWrite $0 '  "type": "stdio",$\r$\n'
   FileWrite $0 '  "allowed_origins": [$\r$\n'
+  FileWrite $0 '    "chrome-extension://aibolmgfkghipkcfafhloliegldllgop/",$\r$\n'
   FileWrite $0 '    "chrome-extension://kalfiofhhhcdnnkjehidagebfikodflp/"$\r$\n'
   FileWrite $0 '  ]$\r$\n'
   FileWrite $0 '}$\r$\n'
@@ -93,65 +92,6 @@ Var OctoHeftLangCode
   WriteRegStr HKCU "Software\Mozilla\NativeMessagingHosts\com.octoheft.downloader" "" "$INSTDIR\resources\com.octoheft.downloader.firefox.json"
 !macroend
 
-!macro NSIS_HOOK_FINISH_SHOW
-  ; Align checkbox with RTL layout when installer UI language is Arabic
-  ${If} $(^RTL) = 1
-    nsDialogs::SetRTL 1
-  ${EndIf}
-  ${NSD_CreateCheckbox} 120u 130u 195u 14u "$(BrowserExtCheckboxText)"
-  Pop $BrowserExtCheckbox
-  SetCtlColors $BrowserExtCheckbox "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
-  SendMessage $BrowserExtCheckbox ${BM_SETCHECK} ${BST_CHECKED} 0
-  !ifndef MUI_FORCECLASSICCONTROLS
-  ${If} ${IsHighContrastModeActive}
-  !endif
-    System::Call 'UXTHEME::SetWindowTheme(p$BrowserExtCheckbox,w" ",w" ")'
-  !ifndef MUI_FORCECLASSICCONTROLS
-  ${EndIf}
-  !endif
-!macroend
-
-!macro NSIS_HOOK_FINISH_LEAVE
-  ${If} $PassiveMode <> 1
-    ${NSD_GetState} $BrowserExtCheckbox $BrowserExtCheckboxState
-    ${If} $BrowserExtCheckboxState = ${BST_CHECKED}
-      StrCpy $DetectedBrowserExe ""
-      StrCpy $DetectedBrowserArgs ""
-
-      ; Prefer Chrome -> Edge -> Brave for one-click extensions page activation
-      ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe" ""
-      ${If} $R0 == ""
-        ReadRegStr $R0 HKCU "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe" ""
-      ${EndIf}
-      ${If} $R0 != ""
-      ${AndIf} ${FileExists} "$R0"
-        StrCpy $DetectedBrowserExe "$R0"
-        StrCpy $DetectedBrowserArgs "chrome://extensions"
-      ${Else}
-        ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe" ""
-        ${If} $R0 != ""
-        ${AndIf} ${FileExists} "$R0"
-          StrCpy $DetectedBrowserExe "$R0"
-          StrCpy $DetectedBrowserArgs "edge://extensions"
-        ${Else}
-          ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\brave.exe" ""
-          ${If} $R0 != ""
-          ${AndIf} ${FileExists} "$R0"
-            StrCpy $DetectedBrowserExe "$R0"
-            StrCpy $DetectedBrowserArgs "brave://extensions"
-          ${EndIf}
-        ${EndIf}
-      ${EndIf}
-
-      ${If} $DetectedBrowserExe != ""
-        nsis_tauri_utils::RunAsUser "$DetectedBrowserExe" "$DetectedBrowserArgs"
-      ${Else}
-        ExecShell "open" "chrome://extensions"
-      ${EndIf}
-    ${EndIf}
-  ${EndIf}
-!macroend
-
 !macro NSIS_HOOK_POSTUNINSTALL
   ; Cleanly remove all OctoHeft shell hooks, protocol schemes, startup keys, and browser integrations
   DeleteRegKey HKCU "Software\OctoHeft"
@@ -164,6 +104,7 @@ Var OctoHeftLangCode
   DeleteRegKey HKCU "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.octoheft.downloader"
   DeleteRegKey HKCU "Software\Mozilla\NativeMessagingHosts\com.octoheft.downloader"
 
+  Delete "$INSTDIR\install_lang.txt"
   Delete "$INSTDIR\resources\com.octoheft.downloader.json"
   Delete "$INSTDIR\resources\com.octoheft.downloader.firefox.json"
   RMDir /r "$INSTDIR\resources\extension"

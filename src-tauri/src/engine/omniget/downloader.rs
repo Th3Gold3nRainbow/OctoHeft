@@ -2,7 +2,10 @@ use crate::engine::chunk_worker::DEFAULT_BROWSER_USER_AGENT;
 use crate::engine::download_engine::DownloadEngine;
 use crate::engine::omniget::cookies::build_temp_cookie_file;
 use crate::engine::omniget::extractor::validate_http_url;
-use crate::engine::omniget::process::{build_tokio_command, kill_process_tree, ResolvedTools};
+use crate::engine::omniget::process::{
+    build_tokio_command, get_writable_cache_dir, get_writable_temp_dir, kill_process_tree,
+    ResolvedTools,
+};
 use crate::engine::omniget::{OmnigetCookieEntry, OmnigetDownloadRequest};
 use crate::engine::types::{
     DownloadCategory, DownloadProgressPayload, DownloadStatus, DownloadTask, MediaStreamInfo,
@@ -350,7 +353,10 @@ pub fn resume_omniget_task(
     let format_spec = mi
         .format_spec
         .clone()
-        .unwrap_or_else(|| "bestvideo+bestaudio/best".to_string());
+        .unwrap_or_else(|| {
+            "bestvideo+bestaudio[format_note*=original]/bestvideo+bestaudio[language_preference>=10]/bestvideo+bestaudio[format_note!*=?dubbed]/bestvideo+bestaudio"
+                .to_string()
+        });
 
     engine
         .state_store
@@ -804,9 +810,18 @@ where
         .as_ref()
         .ok_or_else(|| "yt-dlp missing".to_string())?;
 
+    let tmp_dir = get_writable_temp_dir();
+    let cache_dir = get_writable_cache_dir();
+    let temp_path_arg = format!("temp:{}", tmp_dir.to_string_lossy());
+    let cache_dir_str = cache_dir.to_string_lossy().to_string();
+
     let mut cmd = build_tokio_command(ytdlp_path, tools);
     cmd.args([
         "--ignore-config",
+        "--cache-dir",
+        &cache_dir_str,
+        "-P",
+        &temp_path_arg,
         "--no-embed-info-json",
         "--continue",
         "--no-playlist",
@@ -856,7 +871,7 @@ where
             cmd.args(["-f", format_spec, "-x", "--audio-format", container, "--audio-quality", "0"]);
         } else {
             let merge_fmt = match container {
-                "mp4" => "mp4/mkv",
+                "mp4" => "mp4",
                 "webm" => "webm/mkv",
                 _ => "mkv",
             };

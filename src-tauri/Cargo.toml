@@ -1,6 +1,6 @@
 [package]
 name = "octoheft"
-version = "2.0.5"
+version = "3.0.0"
 description = "OctoHeft High-Speed Download Accelerator"
 authors = ["OctoHeft Software"]
 license = "MIT"
@@ -57,6 +57,8 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_SystemServices",
     "Win32_Graphics_Gdi",
     "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Security_WinTrust",
     "Win32_Globalization",
 ] }
 

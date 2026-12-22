@@ -1,7 +1,7 @@
 {
   "name": "idm-accelerator",
   "private": true,
-  "version": "2.0.5",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@tauri-apps/api": "^2.2.0",
     "@tauri-apps/plugin-shell": "^2.2.0",
     "clsx": "^2.1.1",
@@ -30,4 +32,3 @@
     "vite": "^6.1.0"
   }
 }
-
