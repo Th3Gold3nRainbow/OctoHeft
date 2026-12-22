@@ -58,7 +58,11 @@
   </a>
   &nbsp;&nbsp;
   <a href="https://get.microsoft.com/installer/download/9nxq1pczg93p?referrer=appbadge" target="_self">
-    <img src="https://get.microsoft.com/images/en-us%20light.svg" width="180" alt="Get OctoHeft from Microsoft Store" />
+    <img src="https://get.microsoft.com/images/en-us%20light.svg" height="54" alt="Get OctoHeft from Microsoft Store" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://chromewebstore.google.com/detail/aibolmgfkghipkcfafhloliegldllgop" target="_blank">
+    <img src="docs/assets/chrome-web-store-badge.svg" height="54" alt="Available in the Chrome Web Store" />
   </a>
 </p>
 

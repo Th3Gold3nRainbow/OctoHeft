@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="218" height="68" viewBox="0 0 218 68" role="img" aria-label="Available in the Chrome Web Store">
+  <defs>
+    <clipPath id="cws-chrome-clip">
+      <circle cx="35" cy="34" r="20" />
+    </clipPath>
+  </defs>
+
+  <!-- Crisp light store badge matching the Microsoft Store light badge aesthetic -->
+  <rect x="0.75" y="0.75" width="216.5" height="66.5" rx="8" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5" />
+
+  <!-- Official geometric Chrome emblem (3 tangent sectors + center circle) -->
+  <g clip-path="url(#cws-chrome-clip)">
+    <!-- Green base (bottom-left) -->
+    <circle cx="35" cy="34" r="20" fill="#34A853" />
+    <!-- Red sector (top) -->
+    <path d="M 35 34 L 27.21 38.5 L 15.21 17.72 L 15 12 L 58 12 L 58 25 L 35 25 Z" fill="#EA4335" />
+    <!-- Yellow sector (bottom-right) -->
+    <path d="M 35 34 L 35 25 L 58 25 L 58 58 L 30.79 59.28 L 42.79 38.5 Z" fill="#FBBC05" />
+  </g>
+  <circle cx="35" cy="34" r="9.2" fill="#FFFFFF" />
+  <circle cx="35" cy="34" r="7.2" fill="#4285F4" />
+
+  <!-- Store badge typography -->
+  <text x="66" y="27" fill="#4B5563" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="500" letter-spacing="0.1">Available in the</text>
+  <text x="66" y="48" fill="#111827" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="16.5" font-weight="700" letter-spacing="-0.25">Chrome Web Store</text>
+</svg>
