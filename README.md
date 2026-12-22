@@ -1,6 +1,5 @@
 <div align="center">
 
-<!-- SCREENSHOT_PLACEHOLDER: Place the OLED Crimson Blue v3 hero banner at docs/assets/banner-v3.png -->
 <p align="center">
   <img src="docs/assets/banner-v3.png" alt="OctoHeft v3 — Native High-Speed Download Accelerator for Windows" width="100%" />
 </p>
